@@ -76,6 +76,7 @@ jobs:
         uses: actions/configure-pages@v5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          enablement: true
 
       - name: Prepare website with embedded web app
         working-directory: private-source
@@ -84,20 +85,6 @@ jobs:
           mkdir -p _site/assets _site/app
           cp index.html styles.css privacy.html terms.html support.html delete-account.html _site/
           cp assets/chatter-icon.svg _site/assets/
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          pubspec = Path('pubspec.yaml').read_text(encoding='utf-8')
-          match = re.search(r'^version:[ ]*([^ +]+)[+]([0-9]+)', pubspec, re.MULTILINE)
-          if not match:
-              raise SystemExit('Could not read the app version from pubspec.yaml')
-          version = f'{match.group(1)} (build {match.group(2)})'
-          page = Path('_site/index.html')
-          html = page.read_text(encoding='utf-8')
-          if '__CHATTER_VERSION__' not in html:
-              raise SystemExit('Website version placeholder is missing')
-          page.write_text(html.replace('__CHATTER_VERSION__', version), encoding='utf-8')
-          PY
           cp -a build/web/. _site/app/
           python3 - <<'PY'
           from pathlib import Path
