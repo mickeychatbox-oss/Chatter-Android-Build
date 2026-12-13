@@ -1,0 +1,124 @@
+name: Deploy Chatter website and iPhone web app
+
+on:
+  repository_dispatch:
+    types: [private_source_updated]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: chatter-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch exact private source revision
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: ${{ github.event.client_payload.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN" || {
+            echo "::error::CHATTER_PRIVATE_REPO_TOKEN is required in the public repository."
+            exit 1
+          }
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
+            clone https://github.com/mickeychatbox-oss/Chatter.git private-source
+          git -C private-source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          unset AUTH
+          if [ -n "${SOURCE_SHA:-}" ]; then
+            git -C private-source fetch --depth 1 origin "$SOURCE_SHA"
+            git -C private-source checkout --detach FETCH_HEAD
+          fi
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Flutter web platform scaffold if missing
+        working-directory: private-source
+        run: |
+          if [ ! -d web ]; then
+            flutter create --platforms=web --project-name chatter .
+          fi
+
+      - name: Generate branded browser app icons and PWA manifest
+        working-directory: private-source
+        run: |
+          python3 -m pip install --user pillow
+          python3 tool/generate_brand_assets.py
+
+      - name: Resolve Flutter dependencies
+        working-directory: private-source
+        run: flutter pub get
+
+      - name: Build iPhone and iPad browser app
+        working-directory: private-source
+        run: flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare website with embedded web app
+        working-directory: private-source
+        run: |
+          set -euo pipefail
+          mkdir -p _site/assets _site/app
+          cp index.html styles.css privacy.html terms.html support.html delete-account.html _site/
+          cp assets/chatter-icon.svg _site/assets/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          pubspec = Path('pubspec.yaml').read_text(encoding='utf-8')
+          match = re.search(r'^version:[ ]*([^ +]+)[+]([0-9]+)', pubspec, re.MULTILINE)
+          if not match:
+              raise SystemExit('Could not read the app version from pubspec.yaml')
+          version = f'{match.group(1)} (build {match.group(2)})'
+          page = Path('_site/index.html')
+          html = page.read_text(encoding='utf-8')
+          if '__CHATTER_VERSION__' not in html:
+              raise SystemExit('Website version placeholder is missing')
+          page.write_text(html.replace('__CHATTER_VERSION__', version), encoding='utf-8')
+          PY
+          cp -a build/web/. _site/app/
+          python3 - <<'PY'
+          from pathlib import Path
+          page = Path('_site/app/index.html')
+          html = page.read_text(encoding='utf-8')
+          tags = '''
+          <meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+          <meta name="apple-mobile-web-app-title" content="Mickey Chatbox">
+          <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+          '''
+          if 'apple-mobile-web-app-capable' not in html:
+              html = html.replace('</head>', tags + '\n</head>')
+          page.write_text(html, encoding='utf-8')
+          PY
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: private-source/_site
+
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4

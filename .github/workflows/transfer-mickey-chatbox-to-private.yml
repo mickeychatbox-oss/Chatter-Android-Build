@@ -1,0 +1,95 @@
+name: Transfer Mickey Chatbox APK to private Chatter
+
+on:
+  workflow_run:
+    workflows:
+      - Chatter Android verification and release build
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mickey-chatbox-private-apk-transfer
+  cancel-in-progress: false
+
+jobs:
+  transfer:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Download and verify the latest public release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mickey-transfer"
+          cd "$RUNNER_TEMP/mickey-transfer"
+          curl --fail --location --retry 3 --retry-all-errors \
+            --output Mickey-Chatbox.apk \
+            https://github.com/mickeychatbox-oss/Chatter-Android-Build/releases/latest/download/app-release.apk
+          test -s Mickey-Chatbox.apk
+          test "$(stat -c%s Mickey-Chatbox.apk)" -le 104857600
+          unzip -tq Mickey-Chatbox.apk
+          sha256sum Mickey-Chatbox.apk > Mickey-Chatbox.apk.sha256
+
+      - name: Copy verified APK into private Chatter
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN" || {
+            echo "::error::Add CHATTER_PRIVATE_REPO_TOKEN to the public build repository Actions secrets."
+            exit 1
+          }
+          AUTH_HEADER="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          PRIVATE_DIR="$RUNNER_TEMP/private-chatter"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" \
+            clone --depth 1 --branch main \
+            https://github.com/mickeychatbox-oss/Chatter.git "$PRIVATE_DIR"
+
+          DEST="$PRIVATE_DIR/device-bridge/downloads/Mickey-Chatbox.apk"
+          mkdir -p "$(dirname "$DEST")"
+          cp "$RUNNER_TEMP/mickey-transfer/Mickey-Chatbox.apk" "$DEST"
+          cp "$RUNNER_TEMP/mickey-transfer/Mickey-Chatbox.apk.sha256" "$DEST.sha256"
+          (cd "$(dirname "$DEST")" && sha256sum --check Mickey-Chatbox.apk.sha256)
+          unzip -tq "$DEST"
+
+          git -C "$PRIVATE_DIR" config user.name "github-actions[bot]"
+          git -C "$PRIVATE_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$PRIVATE_DIR" add device-bridge/downloads/Mickey-Chatbox.apk device-bridge/downloads/Mickey-Chatbox.apk.sha256
+          if ! git -C "$PRIVATE_DIR" diff --cached --quiet; then
+            git -C "$PRIVATE_DIR" commit -m "Update Mickey Chatbox APK from latest verified build"
+            git -C "$PRIVATE_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" push origin HEAD:main
+          fi
+
+          BASE_SHA="$(git -C "$PRIVATE_DIR" rev-parse HEAD)"
+          TASK_ID="mickey-chatbox-delivery-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          QUEUE_DIR="$PRIVATE_DIR/device-bridge/queue"
+          mkdir -p "$QUEUE_DIR"
+          TASK_PATH="$QUEUE_DIR/$TASK_ID.json"
+          python3 - "$TASK_PATH" "$TASK_ID" "$BASE_SHA" <<'PY'
+          import json, pathlib, sys
+          path, task_id, base_sha = sys.argv[1:]
+          payload = {
+              "id": task_id,
+              "project": "chatter",
+              "repository": "mickeychatbox-oss/Chatter",
+              "branch": "main",
+              "approved": True,
+              "base_sha": base_sha,
+              "operations": [{"type": "copy_private_apk_to_downloads"}],
+              "checks": ["git_diff_check"],
+          }
+          pathlib.Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+          PY
+          git -C "$PRIVATE_DIR" add "device-bridge/queue/$TASK_ID.json"
+          git -C "$PRIVATE_DIR" commit -m "Queue verified Mickey Chatbox phone delivery"
+          git -C "$PRIVATE_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" push origin HEAD:main
+          unset AUTH_HEADER
+          echo "Verified APK copied and phone delivery task queued: $TASK_ID"

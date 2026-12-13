@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#1735ee">
+  <title>Privacy Policy — Mickey Chatbox</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="assets/chatter-icon.svg" type="image/svg+xml">
+</head>
+<body>
+<header><a class="brand" href="./"><img src="assets/chatter-icon.svg" width="40" alt="">Mickey Chatbox</a><nav><a href="./">Home</a><a href="terms.html">Terms</a><a href="support.html">Support</a><a href="delete-account.html">Delete account</a></nav></header>
+<main class="page">
+<h1>Privacy Policy</h1>
+<p><strong>Last updated: 13 December 2026</strong></p>
+<p>This policy explains how Mickey Chatbox handles account information, profiles, contacts, messages, files and device data. Mickey Chatbox is an early-access app. Some communication features remain under active testing; this policy describes the current implementation and its limitations.</p>
+
+<h2>1. Information we handle</h2>
+<ul>
+<li><strong>Account information:</strong> email address, authentication identifiers and account/session information processed by Supabase Auth for registration, email verification, sign-in, password recovery and account deletion.</li>
+<li><strong>Profile information:</strong> display name, username, optional phone number, bio, city, country, website, profile photo URL and a shareable account ID. Phone numbers are optional and are not verified by the current profile form.</li>
+<li><strong>Contacts:</strong> the account IDs of contacts you choose to add, and the relationship between your account and theirs. Mickey Chatbox does not upload your device address book.</li>
+<li><strong>Messages and metadata:</strong> chat history and drafts are stored in the app's private encrypted database on your device. For live delivery, the client encrypts message content before sending an encrypted payload and routing metadata through Supabase Realtime. The offline queue, when used, stores encrypted payloads with sender/recipient IDs, message IDs and timestamps, with a maximum seven-day lifetime.</li>
+<li><strong>Attachments:</strong> selected files are stored in app-private device storage. Direct file transfer is designed to send file bytes between devices; Supabase is used for connection signalling. Transfer reliability varies by network.</li>
+<li><strong>Profile photos:</strong> if you upload a profile photo, the image is stored in the Supabase Storage bucket named <code>profile-photos</code>. This bucket is currently configured for public reads, so anyone who obtains the image URL may view the image. Do not upload an image you intend to keep private.</li>
+<li><strong>Notifications:</strong> if push notifications are configured and enabled, a Firebase Cloud Messaging token, platform and device label may be registered with Supabase to address generic notification alerts. Push delivery is not yet verified as a production feature.</li>
+<li><strong>Technical data:</strong> Supabase and other infrastructure providers may process connection metadata such as IP address, timestamps, user-agent and service logs to provide and protect their services.</li>
+</ul>
+
+<h2>2. How we use information</h2>
+<p>We use account and profile information to authenticate users, show profiles, support exact-ID contact discovery, route messages and support account recovery/deletion. Device permissions are optional and are requested only when a related feature is used, such as selecting media, using the camera or microphone, or receiving notifications.</p>
+
+<h2>3. Message encryption and security limits</h2>
+<p>The current message implementation encrypts message text on the sending device before transmitting message payloads through Supabase Realtime and the encrypted offline queue. The current key agreement and message encryption implementation is an early custom design, uses first-use peer-key pinning, has not received an independent security audit and does not implement a reviewed ratcheting protocol or forward secrecy. For that reason, Mickey Chatbox does not claim independently audited or production-grade end-to-end encryption. Local database encryption protects stored data on a device; it is not a substitute for verified end-to-end encryption.</p>
+<p>Use the app as an early testing product and do not rely on it for urgent, confidential or safety-critical communication.</p>
+
+<h2>4. Service providers and sharing</h2>
+<p>We do not sell personal information. Information is processed by service providers only as needed to operate enabled features:</p>
+<ul>
+<li><strong>Supabase:</strong> account authentication, profile/contact records, real-time signalling and encrypted message relay/queue, and profile-photo storage.</li>
+<li><strong>Email delivery provider:</strong> sends account verification, sign-in and password-recovery messages using the email address you provide.</li>
+<li><strong>Firebase Cloud Messaging:</strong> may process a device token to deliver generic notifications if push is configured and enabled.</li>
+<li><strong>Peer devices:</strong> when direct file transfer is used, the selected file is sent to the intended peer device over a direct connection when the network permits.</li>
+</ul>
+<p>We do not include message text in generic push notification content.</p>
+
+<h2>5. Device permissions and local storage</h2>
+<p>Photos, videos, audio, camera, microphone and notification access are optional. You can deny a permission and continue using unrelated features. Android's system file picker grants access to files you select; Mickey Chatbox does not request unrestricted “All files” access. Chat history, drafts and attachments are stored in app-private storage on your device. The local database is encrypted using a per-install key held by Android secure storage.</p>
+<p><strong>iPhone and iPad browser edition:</strong> the current Safari app stores text-chat history in encrypted browser storage scoped to the browser and website origin, using a browser-held encryption key. This storage is separate from the Android vault and is not automatically synchronized to another browser or device. Clearing Safari website data, changing browser storage settings or losing the browser-held key can make that local history unrecoverable. The browser edition currently supports account access, contact discovery and text messaging; file attachments, voice/video calls, manual backups and push notifications are not included in this browser build yet.</p>
+<p>You can create a manual passphrase-protected backup and choose where to save or share it. If you choose a third-party cloud drive or another app, that provider handles the exported backup. Mickey Chatbox does not automatically upload backup files. Keep your backup passphrase separate; it cannot be recovered by us.</p>
+
+<h2>6. Retention and deletion</h2>
+<p>Account and profile records are retained while your account is active. You can request account deletion inside Mickey Chatbox or through our <a href="delete-account.html">external account deletion page</a>. A verified deletion removes the Supabase Auth account, associated profile/contact/device/message-queue records and uploaded profile photos. The request requires a fresh email recovery code.</p>
+<p>Chat history, drafts, attachments and exported backups stored only on your devices or in destinations you choose are not remotely accessible to us. The in-app deletion flow clears local data on the device where it is completed. If you request deletion from the website or use multiple devices, also uninstall Mickey Chatbox or clear its app data on each device to remove any remaining local copies. You are responsible for deleting backup copies you exported to another location.</p>
+<p>Service providers may retain limited technical logs under their own retention policies and applicable law. The app does not control provider-side infrastructure log retention.</p>
+
+<h2>7. Children's privacy</h2>
+<p>Mickey Chatbox is not designed for children under 13. Do not create an account if you are below the minimum age required to use online services in your country.</p>
+
+<h2>8. Changes and contact</h2>
+<p>We may update this policy when features or data practices change. The date at the top indicates the latest revision. For support, use the <a href="support.html">Mickey Chatbox support page</a>. Do not post passwords, email verification codes, private messages or personal information in public issue trackers.</p>
+</main>
+<footer><span>© 2026 Mickey Chatbox</span><span><a href="./">Home</a> · <a href="terms.html">Terms</a> · <a href="support.html">Support</a> · <a href="delete-account.html">Delete account</a></span></footer>
+</body>
+</html>
