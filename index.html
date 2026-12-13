@@ -13,7 +13,7 @@
 <header>
   <a class="brand" href="./"><img src="assets/chatter-icon.svg" alt="" width="44" height="44"><span>Mickey Chatbox</span></a>
   <nav aria-label="Main navigation">
-    <a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#status">Testing status</a><a href="support.html">Support</a><a href="delete-account.html">Delete account</a>
+    <a href="#features">Features</a><a href="#privacy">Privacy</a><a href="support.html">Support</a><a href="delete-account.html">Delete account</a>
   </nav>
 </header>
 <main>
@@ -21,12 +21,11 @@
     <div>
       <p class="eyebrow">A more personal way to stay in touch</p>
       <h1>Your conversations.<br><span>Your space.</span></h1>
-      <p class="lead">Mickey Chatbox has a native Android app distributed as an APK and a separate browser edition for iPhone and iPad. The iPhone and iPad version runs in Safari; it is not an App Store app.</p>
+      <p class="lead">Mickey Chatbox is available as a native Android app and a browser app for iPhone and iPad. Open the iPhone and iPad edition in Safari and add it to your Home Screen for easy access.</p>
       <div class="actions">
         <a class="button" href="https://github.com/mickeychatbox-oss/Chatter-Android-Build/releases/latest/download/app-release.apk">Download Android APK</a>
         <a class="secondary" href="./app/">Open iPhone / iPad Web App</a>
       </div>
-      <p class="note">Version <strong>__CHATTER_VERSION__</strong> · Early testing build · Features are still being validated</p>
     </div>
     <div class="appmark">
       <img src="assets/chatter-icon.svg" alt="Mickey Chatbox app icon">
@@ -45,12 +44,12 @@
   <section id="features" class="feature-section section-wrap">
     <div class="section-heading"><p class="eyebrow">The essentials</p><h2>Made for everyday conversations</h2><p>These are the main parts of the app and how they currently work.</p></div>
     <div class="feature-grid">
-      <article class="feature-card"><span class="feature-icon">💬</span><h3>Personal chats</h3><p>Sign in, manage contacts and open one-to-one conversations. Chat history and drafts are saved in the app's encrypted on-device vault.</p><small>Live delivery is under active testing.</small></article>
-      <article class="feature-card"><span class="feature-icon">🔐</span><h3>Device-held data</h3><p>Conversation records are stored in app-private device storage and protected with encryption. Account and contact-directory functions use the online service.</p><small>Device encryption is separate from end-to-end encryption.</small></article>
-      <article class="feature-card"><span class="feature-icon">📎</span><h3>Direct file sharing</h3><p>The app is built to transfer files directly between two devices. Supabase is used for connection signalling; file bytes are designed to travel over a peer-to-peer data channel.</p><small>Connection success depends on both devices and their networks.</small></article>
-      <article class="feature-card"><span class="feature-icon">🗝️</span><h3>Encrypted backups</h3><p>Create or restore a manual backup protected by a passphrase. The backup can include conversations, contacts and supported attachments.</p><small>Keep the passphrase safe; it cannot be recovered for you.</small></article>
-      <article class="feature-card"><span class="feature-icon">✉️</span><h3>Email account access</h3><p>Account registration and sign-in use email verification or password-based access, depending on the available configuration.</p><small>Email delivery configuration is required.</small></article>
-      <article class="feature-card"><span class="feature-icon">📱</span><h3>Built for Android</h3><p>Android is distributed as an APK. iPhone and iPad use a separate Safari browser app that can be added to the Home Screen.</p><small>Check release notes for changes between builds.</small></article>
+      <article class="feature-card"><span class="feature-icon">💬</span><h3>Personal chats</h3><p>Sign in, manage contacts and open one-to-one conversations. Chat history and drafts are saved in the app's encrypted on-device vault.</p></article>
+      <article class="feature-card"><span class="feature-icon">🔐</span><h3>Device-held data</h3><p>Conversation records are stored in app-private device storage and protected with encryption. Account and contact-directory functions use the online service.</p></article>
+      <article class="feature-card"><span class="feature-icon">📎</span><h3>Direct file sharing</h3><p>Share files directly between two devices using a peer-to-peer data channel. Supabase supports connection signalling.</p></article>
+      <article class="feature-card"><span class="feature-icon">🗝️</span><h3>Encrypted backups</h3><p>Create or restore a manual backup protected by a passphrase. The backup can include conversations, contacts and supported attachments.</p></article>
+      <article class="feature-card"><span class="feature-icon">✉️</span><h3>Email account access</h3><p>Register and sign in using the account options provided in the app.</p></article>
+      <article class="feature-card"><span class="feature-icon">📱</span><h3>Built for Android</h3><p>Android is distributed as an APK. iPhone and iPad use a separate Safari browser app that can be added to the Home Screen.</p></article>
     </div>
   </section>
 
@@ -60,23 +59,11 @@
       <article><h3>Stored on your device</h3><ul><li>Conversation history and drafts</li><li>Files and attachments saved by the app</li><li>Your local contact list and encrypted backup exports</li></ul></article>
       <article><h3>Online service coordination</h3><ul><li>Account registration and sign-in</li><li>Contact-directory lookups and relationship data</li><li>Real-time connection signalling and encrypted message delivery coordination</li></ul></article>
     </div>
-    <p class="privacy-caution">Important: on-device encryption does not automatically mean every conversation has verified end-to-end encryption. Live messaging, key verification, network reliability and other security details are still being tested. Read the <a href="privacy.html">Privacy Policy</a> for more detail.</p>
+    <p class="privacy-caution">Important: on-device encryption does not automatically mean every conversation has verified end-to-end encryption. End-to-end encryption and key verification are distinct security properties; review the Privacy Policy for details about the data the service handles. Read the <a href="privacy.html">Privacy Policy</a> for more detail.</p>
     <p class="site-storage-note">This information website is a static page. It does not ask visitors to grant browser storage access or show a local-storage permission prompt.</p>
   </section>
 
-  <section id="status" class="status-section section-wrap">
-    <p class="eyebrow">Honest progress</p><h2>What is ready, and what is still being tested?</h2>
-    <div class="status-list">
-      <div><span class="status-mark status-testing">Testing</span><p><strong>Accounts and contacts</strong><br>Account flows and contact-directory integration require the configured service and email delivery.</p></div>
-      <div><span class="status-mark status-testing">Testing</span><p><strong>iPhone and iPad browser app</strong><br>Safari edition includes account access, contact discovery, end-to-end encrypted text messaging and encrypted browser-local chat history. Attachments, calls, backups and push notifications are not included yet.</p></div>
-      <div><span class="status-mark status-testing">Testing</span><p><strong>Live messaging</strong><br>Encrypted message handling and real-time/offline synchronization are being validated between separate accounts and devices.</p></div>
-      <div><span class="status-mark status-testing">Testing</span><p><strong>Peer-to-peer transfers</strong><br>Direct file transfer is implemented, but network compatibility and reliability still need broad testing.</p></div>
-      <div><span class="status-mark status-planned">Not enabled</span><p><strong>Push notifications</strong><br>Push notifications and dependable offline delivery are not enabled in the current test release.</p></div>
-    </div>
-    <p class="status-footnote">This is an early testing build, not a claim of production readiness. Do not rely on it as the only way to send urgent or important messages. Keep a separate encrypted backup of information you cannot afford to lose.</p>
-  </section>
-
 </main>
-<footer><span>© 2026 Mickey Chatbox · Early testing</span><span><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="support.html">Support</a> · <a href="delete-account.html">Delete account</a></span></footer>
+<footer><span>© 2026 Mickey Chatbox</span><span><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="support.html">Support</a> · <a href="delete-account.html">Delete account</a></span></footer>
 </body>
 </html>
