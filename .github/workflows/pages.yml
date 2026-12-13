@@ -58,6 +58,10 @@ jobs:
             flutter create --platforms=web --project-name chatter .
           fi
 
+      - name: Bundle cross-browser on-device translation engine
+        working-directory: private-source
+        run: python3 tool/setup_web_translation.py
+
       - name: Generate branded browser app icons and PWA manifest
         working-directory: private-source
         run: |
