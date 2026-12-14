@@ -116,6 +116,10 @@ jobs:
 
       - name: Build release APK
         working-directory: private-source
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           export CMAKE_BUILD_PARALLEL_LEVEL=2
           flutter build apk --release --target-platform android-arm64 --no-shrink \
