@@ -74,6 +74,10 @@ jobs:
         working-directory: private-source
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: python3 tool/configure_android.py
 
       - name: Generate Chatter launcher icons
@@ -114,7 +118,8 @@ jobs:
         working-directory: private-source
         run: |
           export CMAKE_BUILD_PARALLEL_LEVEL=2
-          flutter build apk --release --target-platform android-arm64 --no-shrink
+          flutter build apk --release --target-platform android-arm64 --no-shrink \
+            --build-name 0.1.0 --build-number "$GITHUB_RUN_NUMBER"
 
       - name: Verify release APK package identity and target API
         working-directory: private-source
@@ -123,6 +128,10 @@ jobs:
           BADGING=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk)
           echo "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
           echo "$BADGING" | grep -F "targetSdkVersion:'36'"
+          echo "$BADGING" | grep -F "versionCode='$GITHUB_RUN_NUMBER'"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
+          echo "APK signing verification passed for build $GITHUB_RUN_NUMBER." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish APK download release
         uses: softprops/action-gh-release@v2
