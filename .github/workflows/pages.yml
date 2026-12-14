@@ -1,6 +1,17 @@
 name: Deploy Chatter website and iPhone web app
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/pages.yml'
+      - 'index.html'
+      - 'styles.css'
+      - 'privacy.html'
+      - 'terms.html'
+      - 'support.html'
+      - 'delete-account.html'
+      - 'assets/chatter-icon.svg'
   repository_dispatch:
     types: [private_source_updated]
   workflow_dispatch:
@@ -59,10 +70,8 @@ jobs:
             flutter create --platforms=web --project-name chatter .
           fi
 
-      - name: Bundle cross-browser on-device translation engine
-        working-directory: private-source
-        run: python3 tool/setup_web_translation.py
-
+      # Message translation currently uses native ML Kit APIs. It is not a
+      # browser bundle step; the web build must not call a missing setup script.
       - name: Generate branded browser app icons and PWA manifest
         working-directory: private-source
         run: |
