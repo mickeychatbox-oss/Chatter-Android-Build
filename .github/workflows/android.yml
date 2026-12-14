@@ -130,8 +130,13 @@ jobs:
           echo "$BADGING" | grep -F "targetSdkVersion:'36'"
           echo "$BADGING" | grep -F "versionCode='$GITHUB_RUN_NUMBER'"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
-          "$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
-          echo "APK signing verification passed for build $GITHUB_RUN_NUMBER." >> "$GITHUB_STEP_SUMMARY"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          echo "$SIGNATURE"
+          # Pin the certificate so a replaced CI secret cannot silently publish an incompatible APK.
+          EXPECTED_CERT_SHA256="b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
+          printf "%s\n" "$SIGNATURE" | tr "[:upper:]" "[:lower:]" | grep -F "certificate sha-256 digest: $EXPECTED_CERT_SHA256"
+          echo "APK package, SDK, versionCode and pinned signing certificate verified." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish APK download release
         uses: softprops/action-gh-release@v2
