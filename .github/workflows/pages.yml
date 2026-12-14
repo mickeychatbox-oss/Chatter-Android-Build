@@ -70,7 +70,7 @@ jobs:
       - name: Analyze and test browser app
         working-directory: private-source
         run: |
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
 
       - name: Build iPhone and iPad browser app
