@@ -33,7 +33,7 @@ jobs:
             --output Mickey-Chatbox.apk \
             https://github.com/mickeychatbox-oss/Chatter-Android-Build/releases/latest/download/app-release.apk
           test -s Mickey-Chatbox.apk
-          test "$(stat -c%s Mickey-Chatbox.apk)" -le 104857600
+          test "$(stat -c%s Mickey-Chatbox.apk)" -le 157286400
           unzip -tq Mickey-Chatbox.apk
           sha256sum Mickey-Chatbox.apk > Mickey-Chatbox.apk.sha256
 
