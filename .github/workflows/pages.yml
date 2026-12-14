@@ -21,13 +21,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout
+      - name: Checkout public website shell
         uses: actions/checkout@v4
 
-      - name: Fetch exact private source revision
+      - name: Fetch iPhone and iPad application source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: ${{ github.event.client_payload.source_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -37,13 +36,9 @@ jobs:
           }
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
-            clone https://github.com/mickeychatbox-oss/Chatter.git private-source
-          git -C private-source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+            clone --branch feature/ios-web-mobile-completion --single-branch \
+            https://github.com/mickeychatbox-oss/Chatter.git private-source
           unset AUTH
-          if [ -n "${SOURCE_SHA:-}" ]; then
-            git -C private-source fetch --depth 1 origin "$SOURCE_SHA"
-            git -C private-source checkout --detach FETCH_HEAD
-          fi
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2.21.0
@@ -72,6 +67,12 @@ jobs:
         working-directory: private-source
         run: flutter pub get
 
+      - name: Analyze and test browser app
+        working-directory: private-source
+        run: |
+          flutter analyze
+          flutter test
+
       - name: Build iPhone and iPad browser app
         working-directory: private-source
         run: flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
@@ -87,21 +88,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p _site/assets _site/app
-          cp index.html styles.css privacy.html terms.html support.html delete-account.html _site/
-          cp assets/chatter-icon.svg _site/assets/
+          cp ../index.html ../styles.css ../privacy.html ../terms.html ../support.html ../delete-account.html _site/
+          cp ../assets/chatter-icon.svg _site/assets/
           cp -a build/web/. _site/app/
           python3 - <<'PY'
           from pathlib import Path
           page = Path('_site/app/index.html')
           html = page.read_text(encoding='utf-8')
-          tags = '''
+          tags = """
           <meta name="apple-mobile-web-app-capable" content="yes">
           <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
           <meta name="apple-mobile-web-app-title" content="Mickey Chatbox">
           <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-          '''
+          """
           if 'apple-mobile-web-app-capable' not in html:
-              html = html.replace('</head>', tags + '\n</head>')
+              html = html.replace('</head>', tags + '\\n</head>')
           page.write_text(html, encoding='utf-8')
           PY
 
