@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify-and-build:
-    if: github.event_name == 'workflow_dispatch' || github.event.client_payload.source_branch != 'feature/ios-web-mobile-completion'
+    if: github.event_name == 'workflow_dispatch' || github.event.client_payload.source_branch == 'main'
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
