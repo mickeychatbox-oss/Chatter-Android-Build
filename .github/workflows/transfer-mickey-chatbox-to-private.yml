@@ -1,4 +1,4 @@
-name: Transfer Mickey Chatbox APK to private Chatter
+name: Archive verified Mickey Chatbox APK in private Chatter
 
 on:
   workflow_run:
@@ -8,6 +8,10 @@ on:
       - completed
     branches:
       - main
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/transfer-mickey-chatbox-to-private.yml'
   workflow_dispatch:
 
 permissions:
@@ -18,8 +22,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  transfer:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+  archive:
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
@@ -33,63 +37,24 @@ jobs:
             --output Mickey-Chatbox.apk \
             https://github.com/mickeychatbox-oss/Chatter-Android-Build/releases/latest/download/app-release.apk
           test -s Mickey-Chatbox.apk
-          test "$(stat -c%s Mickey-Chatbox.apk)" -le 157286400
           unzip -tq Mickey-Chatbox.apk
           sha256sum Mickey-Chatbox.apk > Mickey-Chatbox.apk.sha256
 
-      - name: Copy verified APK into private Chatter
+      - name: Archive APK as a private GitHub Release asset
         env:
-          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$CHATTER_PRIVATE_REPO_TOKEN" || {
-            echo "::error::Add CHATTER_PRIVATE_REPO_TOKEN to the public build repository Actions secrets."
+          test -n "$GH_TOKEN" || {
+            echo "::error::CHATTER_PRIVATE_REPO_TOKEN is required in the public repository."
             exit 1
           }
-          AUTH_HEADER="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
-          PRIVATE_DIR="$RUNNER_TEMP/private-chatter"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" \
-            clone --depth 1 --branch main \
-            https://github.com/mickeychatbox-oss/Chatter.git "$PRIVATE_DIR"
-
-          DEST="$PRIVATE_DIR/device-bridge/downloads/Mickey-Chatbox.apk"
-          mkdir -p "$(dirname "$DEST")"
-          cp "$RUNNER_TEMP/mickey-transfer/Mickey-Chatbox.apk" "$DEST"
-          cp "$RUNNER_TEMP/mickey-transfer/Mickey-Chatbox.apk.sha256" "$DEST.sha256"
-          (cd "$(dirname "$DEST")" && sha256sum --check Mickey-Chatbox.apk.sha256)
-          unzip -tq "$DEST"
-
-          git -C "$PRIVATE_DIR" config user.name "github-actions[bot]"
-          git -C "$PRIVATE_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C "$PRIVATE_DIR" add device-bridge/downloads/Mickey-Chatbox.apk device-bridge/downloads/Mickey-Chatbox.apk.sha256
-          if ! git -C "$PRIVATE_DIR" diff --cached --quiet; then
-            git -C "$PRIVATE_DIR" commit -m "Update Mickey Chatbox APK from latest verified build"
-            git -C "$PRIVATE_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" push origin HEAD:main
-          fi
-
-          BASE_SHA="$(git -C "$PRIVATE_DIR" rev-parse HEAD)"
-          TASK_ID="mickey-chatbox-delivery-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          QUEUE_DIR="$PRIVATE_DIR/device-bridge/queue"
-          mkdir -p "$QUEUE_DIR"
-          TASK_PATH="$QUEUE_DIR/$TASK_ID.json"
-          python3 - "$TASK_PATH" "$TASK_ID" "$BASE_SHA" <<'PY'
-          import json, pathlib, sys
-          path, task_id, base_sha = sys.argv[1:]
-          payload = {
-              "id": task_id,
-              "project": "chatter",
-              "repository": "mickeychatbox-oss/Chatter",
-              "branch": "main",
-              "approved": True,
-              "base_sha": base_sha,
-              "operations": [{"type": "copy_private_apk_to_downloads"}],
-              "checks": ["git_diff_check"],
-          }
-          pathlib.Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-          PY
-          git -C "$PRIVATE_DIR" add "device-bridge/queue/$TASK_ID.json"
-          git -C "$PRIVATE_DIR" commit -m "Queue verified Mickey Chatbox phone delivery"
-          git -C "$PRIVATE_DIR" -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH_HEADER" push origin HEAD:main
-          unset AUTH_HEADER
-          echo "Verified APK copied and phone delivery task queued: $TASK_ID"
+          TAG="private-android-build-${GITHUB_RUN_ID}"
+          gh release create "$TAG" \
+            "$RUNNER_TEMP/mickey-transfer/Mickey-Chatbox.apk#Mickey-Chatbox.apk" \
+            "$RUNNER_TEMP/mickey-transfer/Mickey-Chatbox.apk.sha256#Mickey-Chatbox.apk.sha256" \
+            --repo mickeychatbox-oss/Chatter \
+            --title "Private Mickey Chatbox APK archive ${GITHUB_RUN_ID}" \
+            --notes "Verified APK mirrored from the public Android release. The binary is stored as a private release asset rather than a Git blob to avoid GitHub's 100 MB per-file limit."
+          echo "Archived verified APK in private release: $TAG"
