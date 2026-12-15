@@ -166,7 +166,19 @@ jobs:
           MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK")"
           TARGET_SDK="$("$APKANALYZER" manifest target-sdk "$APK")"
           echo "APK min SDK: $MIN_SDK; target SDK: $TARGET_SDK"
-          test "$MIN_SDK" = "23"
+          if [ "$MIN_SDK" != "23" ]; then
+            echo "::error::The packaged APK minSdk is $MIN_SDK, expected 23. Printing manifest-merger evidence."
+            for report in build/app/outputs/logs/manifest-merger-release-report.txt build/app/outputs/logs/manifest-merger-release-blame.txt; do
+              if [ -f "$report" ]; then
+                echo "===== $report ====="
+                cat "$report"
+              fi
+            done
+            find build/app/intermediates -type f \( -name AndroidManifest.xml -o -name manifest-merger-blame.txt \) 2>/dev/null | head -40
+            echo "===== Library manifests declaring uses-sdk ====="
+            find "$HOME/.pub-cache" -type f -name AndroidManifest.xml -print0 2>/dev/null | xargs -0 grep -nH -E 'uses-sdk|minSdkVersion' 2>/dev/null || true
+            exit 1
+          fi
           test "$TARGET_SDK" = "36"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
           SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
