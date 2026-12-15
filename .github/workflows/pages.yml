@@ -1,19 +1,6 @@
 name: Deploy Chatter website and iPhone web app
 
 on:
-  # Manual refresh trigger: rebuild the website from the current private-source main branch.
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/pages.yml'
-      - 'index.html'
-      - 'styles.css'
-      - 'privacy.html'
-      - 'terms.html'
-      - 'support.html'
-      - 'delete-account.html'
-      - 'delete-account.js'
-      - 'assets/chatter-icon.svg'
   repository_dispatch:
     types: [private_source_updated]
   workflow_dispatch:
@@ -29,7 +16,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'main')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'main')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
