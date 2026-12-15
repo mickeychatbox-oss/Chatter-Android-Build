@@ -4,6 +4,12 @@ on:
   repository_dispatch:
     types: [private_source_updated]
   workflow_dispatch:
+  # Controlled recovery trigger: changing this workflow starts one build
+  # from the current default branch of the private source repository.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/android.yml
 
 permissions:
   contents: write
