@@ -76,6 +76,390 @@ jobs:
             flutter create --platforms=android --org app.chatter.mobile --project-name chatter .
           fi
 
+      - name: Pin Android SDK compatibility
+        working-directory: private-source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')]
+          gradle = next((p for p in candidates if p.is_file()), None)
+          if gradle is None:
+              raise SystemExit('Android app Gradle file was not generated')
+          text = gradle.read_text(encoding='utf-8')
+          if gradle.suffix == '.kts':
+              text, min_count = re.subn(r'(?m)^(\\s*minSdk\\s*=\\s*).+        working-directory: private-source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 tool/configure_android.py
+
+      - name: Generate Chatter launcher icons
+        working-directory: private-source
+        run: |
+          python3 -m pip install --user pillow
+          python3 tool/generate_brand_assets.py
+
+      - name: Disable Android automatic backup for local encryption keys
+        working-directory: private-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text(encoding='utf-8')
+          if 'android:allowBackup=' in text:
+              text = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', text, count=1)
+          else:
+              text = text.replace('<application', '<application\n        android:allowBackup="false"', 1)
+          text = re.sub(r'android:label="[^"]*"', 'android:label="Mickey Chatbox"', text, count=1)
+          manifest.write_text(text, encoding='utf-8')
+          PY
+
+      - name: Resolve dependencies
+        working-directory: private-source
+        run: flutter pub get
+
+      - name: Analyze Dart
+        working-directory: private-source
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run automated tests
+        working-directory: private-source
+        run: flutter test --reporter expanded
+
+      - name: Build release APK
+        working-directory: private-source
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+          flutter build apk --release --target-platform android-arm64 --no-shrink \
+            --build-name 0.1.0 --build-number "$GITHUB_RUN_NUMBER"
+
+      - name: Verify release APK package identity and target API
+        working-directory: private-source
+        run: |
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          BADGING=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk)
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          echo "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
+          echo "$BADGING" | grep -F "versionName='0.1.0'"
+          echo "$BADGING" | grep -F "versionCode='$GITHUB_RUN_NUMBER'"
+          # Read SDK levels from the packaged manifest, rather than relying on
+          # aapt's optional badging output (which can omit sdkVersion entries).
+          APKANALYZER=$(find "$ANDROID_HOME" -type f -name apkanalyzer | head -n 1)
+          test -n "$APKANALYZER" || { echo "::error::apkanalyzer is unavailable"; exit 1; }
+          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK")"
+          TARGET_SDK="$("$APKANALYZER" manifest target-sdk "$APK")"
+          echo "APK min SDK: $MIN_SDK; target SDK: $TARGET_SDK"
+          test "$MIN_SDK" = "23"
+          test "$TARGET_SDK" = "36"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          echo "$SIGNATURE"
+          # Pin the certificate so a replaced CI secret cannot silently publish an incompatible APK.
+          EXPECTED_CERT_SHA256="b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
+          printf "%s\n" "$SIGNATURE" | tr "[:upper:]" "[:lower:]" | grep -F "certificate sha-256 digest: $EXPECTED_CERT_SHA256"
+          echo "APK package, SDK, versionCode and pinned signing certificate verified." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish APK download release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-${{ github.run_number }}
+          name: Mickey Chatbox Android build ${{ github.run_number }}
+          files: |
+            private-source/build/app/outputs/flutter-apk/app-release.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+, r'\\g<1>23', text)
+              text, target_count = re.subn(r'(?m)^(\\s*targetSdk\\s*=\\s*).+        working-directory: private-source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 tool/configure_android.py
+
+      - name: Generate Chatter launcher icons
+        working-directory: private-source
+        run: |
+          python3 -m pip install --user pillow
+          python3 tool/generate_brand_assets.py
+
+      - name: Disable Android automatic backup for local encryption keys
+        working-directory: private-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text(encoding='utf-8')
+          if 'android:allowBackup=' in text:
+              text = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', text, count=1)
+          else:
+              text = text.replace('<application', '<application\n        android:allowBackup="false"', 1)
+          text = re.sub(r'android:label="[^"]*"', 'android:label="Mickey Chatbox"', text, count=1)
+          manifest.write_text(text, encoding='utf-8')
+          PY
+
+      - name: Resolve dependencies
+        working-directory: private-source
+        run: flutter pub get
+
+      - name: Analyze Dart
+        working-directory: private-source
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run automated tests
+        working-directory: private-source
+        run: flutter test --reporter expanded
+
+      - name: Build release APK
+        working-directory: private-source
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+          flutter build apk --release --target-platform android-arm64 --no-shrink \
+            --build-name 0.1.0 --build-number "$GITHUB_RUN_NUMBER"
+
+      - name: Verify release APK package identity and target API
+        working-directory: private-source
+        run: |
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          BADGING=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk)
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          echo "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
+          echo "$BADGING" | grep -F "versionName='0.1.0'"
+          echo "$BADGING" | grep -F "versionCode='$GITHUB_RUN_NUMBER'"
+          # Read SDK levels from the packaged manifest, rather than relying on
+          # aapt's optional badging output (which can omit sdkVersion entries).
+          APKANALYZER=$(find "$ANDROID_HOME" -type f -name apkanalyzer | head -n 1)
+          test -n "$APKANALYZER" || { echo "::error::apkanalyzer is unavailable"; exit 1; }
+          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK")"
+          TARGET_SDK="$("$APKANALYZER" manifest target-sdk "$APK")"
+          echo "APK min SDK: $MIN_SDK; target SDK: $TARGET_SDK"
+          test "$MIN_SDK" = "23"
+          test "$TARGET_SDK" = "36"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          echo "$SIGNATURE"
+          # Pin the certificate so a replaced CI secret cannot silently publish an incompatible APK.
+          EXPECTED_CERT_SHA256="b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
+          printf "%s\n" "$SIGNATURE" | tr "[:upper:]" "[:lower:]" | grep -F "certificate sha-256 digest: $EXPECTED_CERT_SHA256"
+          echo "APK package, SDK, versionCode and pinned signing certificate verified." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish APK download release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-${{ github.run_number }}
+          name: Mickey Chatbox Android build ${{ github.run_number }}
+          files: |
+            private-source/build/app/outputs/flutter-apk/app-release.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+, r'\\g<1>36', text)
+          else:
+              text, min_count = re.subn(r'(?m)^(\\s*minSdkVersion\\s+).+        working-directory: private-source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 tool/configure_android.py
+
+      - name: Generate Chatter launcher icons
+        working-directory: private-source
+        run: |
+          python3 -m pip install --user pillow
+          python3 tool/generate_brand_assets.py
+
+      - name: Disable Android automatic backup for local encryption keys
+        working-directory: private-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text(encoding='utf-8')
+          if 'android:allowBackup=' in text:
+              text = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', text, count=1)
+          else:
+              text = text.replace('<application', '<application\n        android:allowBackup="false"', 1)
+          text = re.sub(r'android:label="[^"]*"', 'android:label="Mickey Chatbox"', text, count=1)
+          manifest.write_text(text, encoding='utf-8')
+          PY
+
+      - name: Resolve dependencies
+        working-directory: private-source
+        run: flutter pub get
+
+      - name: Analyze Dart
+        working-directory: private-source
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run automated tests
+        working-directory: private-source
+        run: flutter test --reporter expanded
+
+      - name: Build release APK
+        working-directory: private-source
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+          flutter build apk --release --target-platform android-arm64 --no-shrink \
+            --build-name 0.1.0 --build-number "$GITHUB_RUN_NUMBER"
+
+      - name: Verify release APK package identity and target API
+        working-directory: private-source
+        run: |
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          BADGING=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk)
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          echo "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
+          echo "$BADGING" | grep -F "versionName='0.1.0'"
+          echo "$BADGING" | grep -F "versionCode='$GITHUB_RUN_NUMBER'"
+          # Read SDK levels from the packaged manifest, rather than relying on
+          # aapt's optional badging output (which can omit sdkVersion entries).
+          APKANALYZER=$(find "$ANDROID_HOME" -type f -name apkanalyzer | head -n 1)
+          test -n "$APKANALYZER" || { echo "::error::apkanalyzer is unavailable"; exit 1; }
+          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK")"
+          TARGET_SDK="$("$APKANALYZER" manifest target-sdk "$APK")"
+          echo "APK min SDK: $MIN_SDK; target SDK: $TARGET_SDK"
+          test "$MIN_SDK" = "23"
+          test "$TARGET_SDK" = "36"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          echo "$SIGNATURE"
+          # Pin the certificate so a replaced CI secret cannot silently publish an incompatible APK.
+          EXPECTED_CERT_SHA256="b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
+          printf "%s\n" "$SIGNATURE" | tr "[:upper:]" "[:lower:]" | grep -F "certificate sha-256 digest: $EXPECTED_CERT_SHA256"
+          echo "APK package, SDK, versionCode and pinned signing certificate verified." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish APK download release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-${{ github.run_number }}
+          name: Mickey Chatbox Android build ${{ github.run_number }}
+          files: |
+            private-source/build/app/outputs/flutter-apk/app-release.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+, r'\\g<1>23', text)
+              text, target_count = re.subn(r'(?m)^(\\s*targetSdkVersion\\s+).+        working-directory: private-source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 tool/configure_android.py
+
+      - name: Generate Chatter launcher icons
+        working-directory: private-source
+        run: |
+          python3 -m pip install --user pillow
+          python3 tool/generate_brand_assets.py
+
+      - name: Disable Android automatic backup for local encryption keys
+        working-directory: private-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          text = manifest.read_text(encoding='utf-8')
+          if 'android:allowBackup=' in text:
+              text = re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', text, count=1)
+          else:
+              text = text.replace('<application', '<application\n        android:allowBackup="false"', 1)
+          text = re.sub(r'android:label="[^"]*"', 'android:label="Mickey Chatbox"', text, count=1)
+          manifest.write_text(text, encoding='utf-8')
+          PY
+
+      - name: Resolve dependencies
+        working-directory: private-source
+        run: flutter pub get
+
+      - name: Analyze Dart
+        working-directory: private-source
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run automated tests
+        working-directory: private-source
+        run: flutter test --reporter expanded
+
+      - name: Build release APK
+        working-directory: private-source
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
+          flutter build apk --release --target-platform android-arm64 --no-shrink \
+            --build-name 0.1.0 --build-number "$GITHUB_RUN_NUMBER"
+
+      - name: Verify release APK package identity and target API
+        working-directory: private-source
+        run: |
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          BADGING=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk)
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          echo "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
+          echo "$BADGING" | grep -F "versionName='0.1.0'"
+          echo "$BADGING" | grep -F "versionCode='$GITHUB_RUN_NUMBER'"
+          # Read SDK levels from the packaged manifest, rather than relying on
+          # aapt's optional badging output (which can omit sdkVersion entries).
+          APKANALYZER=$(find "$ANDROID_HOME" -type f -name apkanalyzer | head -n 1)
+          test -n "$APKANALYZER" || { echo "::error::apkanalyzer is unavailable"; exit 1; }
+          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK")"
+          TARGET_SDK="$("$APKANALYZER" manifest target-sdk "$APK")"
+          echo "APK min SDK: $MIN_SDK; target SDK: $TARGET_SDK"
+          test "$MIN_SDK" = "23"
+          test "$TARGET_SDK" = "36"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          echo "$SIGNATURE"
+          # Pin the certificate so a replaced CI secret cannot silently publish an incompatible APK.
+          EXPECTED_CERT_SHA256="b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
+          printf "%s\n" "$SIGNATURE" | tr "[:upper:]" "[:lower:]" | grep -F "certificate sha-256 digest: $EXPECTED_CERT_SHA256"
+          echo "APK package, SDK, versionCode and pinned signing certificate verified." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish APK download release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-build-${{ github.run_number }}
+          name: Mickey Chatbox Android build ${{ github.run_number }}
+          files: |
+            private-source/build/app/outputs/flutter-apk/app-release.apk
+          draft: false
+          prerelease: false
+          make_latest: true
+, r'\\g<1>36', text)
+          if min_count != 1 or target_count != 1:
+              raise SystemExit(f'Expected one min/target SDK declaration; found min={min_count}, target={target_count}')
+          gradle.write_text(text, encoding='utf-8')
+          print(f'Pinned minSdk=23 and targetSdk=36 in {gradle}')
+          PY
+
       - name: Configure Android identity and optional Firebase Messaging
         working-directory: private-source
         env:
