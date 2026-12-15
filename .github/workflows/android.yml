@@ -115,6 +115,28 @@ jobs:
       # Flutter's pub get may migrate the generated Android Gradle scaffold
       # and restore Flutter's default minSdk (24). Re-apply our pinned Android
       # configuration AFTER that migration, immediately before analysis/build.
+      - name: Align media_store_plus Android compile SDK with AndroidX dependencies
+        working-directory: private-source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          cache = Path.home() / ".pub-cache/hosted/pub.dev"
+          candidates = list(cache.glob("media_store_plus-*/android/build.gradle")) + list(cache.glob("media_store_plus-*/android/build.gradle.kts"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one media_store_plus Android Gradle file, found {len(candidates)}: {candidates}")
+          path = candidates[0]
+          text = path.read_text(encoding="utf-8")
+          updated, count = re.subn(r"(?m)^(\\s*compileSdkVersion\\s+)33(\\s*)$", r"\\g<1>37\\2", text)
+          if count == 0:
+              updated, count = re.subn(r"(?m)^(\\s*compileSdk\\s*=\\s*)33(\\s*)$", r"\\g<1>37\\2", text)
+          if count != 1:
+              raise SystemExit(f"Could not safely update one compile SDK declaration in {path}; matches={count}")
+          path.write_text(updated, encoding="utf-8")
+          print(f"Updated {path} to compileSdk 37")
+          PY
+
       - name: Re-apply Android configuration after Flutter migration
         working-directory: private-source
         env:
