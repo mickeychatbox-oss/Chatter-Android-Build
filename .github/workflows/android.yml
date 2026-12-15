@@ -112,6 +112,25 @@ jobs:
         working-directory: private-source
         run: flutter pub get
 
+      # Flutter's pub get may migrate the generated Android Gradle scaffold
+      # and restore Flutter's default minSdk (24). Re-apply our pinned Android
+      # configuration AFTER that migration, immediately before analysis/build.
+      - name: Re-apply Android configuration after Flutter migration
+        working-directory: private-source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 tool/configure_android.py
+          echo "Effective Android Gradle minSdk declarations:"
+          grep -nE 'minSdk(Version)?[[:space:]]*=' android/app/build.gradle.kts || true
+          grep -nE 'minSdkVersion[[:space:]]+' android/app/build.gradle || true
+          grep -Eq 'minSdk[[:space:]]*=[[:space:]]*23|minSdkVersion[[:space:]]+23' android/app/build.gradle.kts android/app/build.gradle
+
       - name: Analyze Dart
         working-directory: private-source
         run: flutter analyze --no-fatal-infos
