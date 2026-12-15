@@ -197,4 +197,7 @@ jobs:
             private-source/build/app/outputs/flutter-apk/app-release.apk
           draft: false
           prerelease: false
+          body: |
+            App version: 0.1.0
+            Build number: ${{ github.run_number }}
           make_latest: true
