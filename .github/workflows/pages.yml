@@ -1,6 +1,7 @@
 name: Deploy Chatter website and iPhone web app
 
 on:
+  # Manual refresh trigger: rebuild the website from the current private-source main branch.
   push:
     branches: [main]
     paths:
