@@ -4,12 +4,6 @@ on:
   repository_dispatch:
     types: [private_source_updated]
   workflow_dispatch:
-  # Controlled recovery trigger: workflow edits rebuild the latest private source.
-  # Keep this comment so a safe workflow-only push can trigger recovery.
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/android.yml
 
 permissions:
   contents: write
