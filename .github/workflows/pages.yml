@@ -12,6 +12,7 @@ on:
       - 'terms.html'
       - 'support.html'
       - 'delete-account.html'
+      - 'delete-account.js'
       - 'assets/chatter-icon.svg'
   repository_dispatch:
     types: [private_source_updated]
