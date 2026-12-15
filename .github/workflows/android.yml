@@ -16,11 +16,11 @@ permissions:
 
 concurrency:
   group: chatter-android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify-and-build:
-    if: github.event_name == 'workflow_dispatch' || github.event.client_payload.source_branch == 'main'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.client_payload.source_branch == 'main'
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
