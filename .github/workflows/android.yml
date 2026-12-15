@@ -128,10 +128,19 @@ jobs:
               raise SystemExit(f"Expected exactly one media_store_plus Android Gradle file, found {len(candidates)}: {candidates}")
           path = candidates[0]
           text = path.read_text(encoding="utf-8")
-          updated, count = re.subn(r"(?m)^(\\s*compileSdkVersion\\s+)33(\\s*)$", r"\\g<1>37\\2", text)
-          if count == 0:
-              updated, count = re.subn(r"(?m)^(\\s*compileSdk\\s*=\\s*)33(\\s*)$", r"\\g<1>37\\2", text)
+          patterns = [
+              r"(?m)^(\s*compileSdkVersion\s+)33(\s*)$",
+              r"(?m)^(\s*compileSdk\s*=\s*)33(\s*)$",
+          ]
+          updated = text
+          count = 0
+          for pattern in patterns:
+              updated, count = re.subn(pattern, lambda m: m.group(1) + "37" + m.group(2), updated)
+              if count:
+                  break
           if count != 1:
+              print("Gradle file contents:")
+              print(text)
               raise SystemExit(f"Could not safely update one compile SDK declaration in {path}; matches={count}")
           path.write_text(updated, encoding="utf-8")
           print(f"Updated {path} to compileSdk 37")
