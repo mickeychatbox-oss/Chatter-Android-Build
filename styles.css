@@ -259,3 +259,5 @@ body > header:not(.site-header) nav a:hover { color: var(--champagne); }
 }
 
 [hidden] { display: none !important; }
+
+.confirm-checkbox { width: auto; margin-right: .5rem; }
