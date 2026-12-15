@@ -89,7 +89,7 @@ jobs:
               raise SystemExit('Android app Gradle file was not generated')
           text = gradle.read_text(encoding='utf-8')
           if gradle.suffix == '.kts':
-              text, min_count = re.subn(r'(?m)^(\\s*minSdk\\s*=\\s*).+        working-directory: private-source
+              text, min_count = re.subn(r'(?m)^(\s*minSdk\s*=\s*).+        working-directory: private-source
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -179,8 +179,8 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
-, r'\\g<1>23', text)
-              text, target_count = re.subn(r'(?m)^(\\s*targetSdk\\s*=\\s*).+        working-directory: private-source
+, r'\g<1>23', text)
+              text, target_count = re.subn(r'(?m)^(\s*targetSdk\s*=\s*).+        working-directory: private-source
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -270,9 +270,9 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
-, r'\\g<1>36', text)
+, r'\g<1>36', text)
           else:
-              text, min_count = re.subn(r'(?m)^(\\s*minSdkVersion\\s+).+        working-directory: private-source
+              text, min_count = re.subn(r'(?m)^(\s*minSdkVersion\s+).+        working-directory: private-source
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -362,8 +362,8 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
-, r'\\g<1>23', text)
-              text, target_count = re.subn(r'(?m)^(\\s*targetSdkVersion\\s+).+        working-directory: private-source
+, r'\g<1>23', text)
+              text, target_count = re.subn(r'(?m)^(\s*targetSdkVersion\s+).+        working-directory: private-source
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -453,7 +453,7 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
-, r'\\g<1>36', text)
+, r'\g<1>36', text)
           if min_count != 1 or target_count != 1:
               raise SystemExit(f'Expected one min/target SDK declaration; found min={min_count}, target={target_count}')
           gradle.write_text(text, encoding='utf-8')
