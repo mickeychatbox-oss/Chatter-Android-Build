@@ -130,13 +130,20 @@ jobs:
         run: |
           AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
           BADGING=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk)
+          APK="build/app/outputs/flutter-apk/app-release.apk"
           echo "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
-          echo "$BADGING" | grep -F "sdkVersion:'23'"
-          echo "$BADGING" | grep -F "targetSdkVersion:'36'"
           echo "$BADGING" | grep -F "versionName='0.1.0'"
           echo "$BADGING" | grep -F "versionCode='$GITHUB_RUN_NUMBER'"
+          # Read SDK levels from the packaged manifest, rather than relying on
+          # aapt's optional badging output (which can omit sdkVersion entries).
+          APKANALYZER=$(find "$ANDROID_HOME" -type f -name apkanalyzer | head -n 1)
+          test -n "$APKANALYZER" || { echo "::error::apkanalyzer is unavailable"; exit 1; }
+          MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK")"
+          TARGET_SDK="$("$APKANALYZER" manifest target-sdk "$APK")"
+          echo "APK min SDK: $MIN_SDK; target SDK: $TARGET_SDK"
+          test "$MIN_SDK" = "23"
+          test "$TARGET_SDK" = "36"
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
-          APK="build/app/outputs/flutter-apk/app-release.apk"
           SIGNATURE="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
           echo "$SIGNATURE"
           # Pin the certificate so a replaced CI secret cannot silently publish an incompatible APK.
