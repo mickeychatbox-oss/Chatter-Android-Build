@@ -11,7 +11,6 @@ on:
       - 'terms.html'
       - 'support.html'
       - 'delete-account.html'
-      - 'delete-account.js'
       - 'assets/chatter-icon.svg'
   repository_dispatch:
     types: [private_source_updated]
@@ -104,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p _site/assets _site/app
-          cp ../index.html ../styles.css ../privacy.html ../terms.html ../support.html ../delete-account.html ../delete-account.js _site/
+          cp ../index.html ../styles.css ../privacy.html ../terms.html ../support.html ../delete-account.html _site/
           cp ../assets/chatter-icon.svg _site/assets/
           cp -a build/web/. _site/app/
           python3 - <<'PY'
