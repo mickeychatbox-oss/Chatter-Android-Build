@@ -129,7 +129,7 @@ jobs:
           echo "Effective Android Gradle minSdk declarations:"
           grep -nE 'minSdk(Version)?[[:space:]]*=' android/app/build.gradle.kts || true
           grep -nE 'minSdkVersion[[:space:]]+' android/app/build.gradle || true
-          grep -Eq 'minSdk[[:space:]]*=[[:space:]]*23|minSdkVersion[[:space:]]+23' android/app/build.gradle.kts android/app/build.gradle
+          grep -Eq 'minSdk[[:space:]]*=[[:space:]]*24|minSdkVersion[[:space:]]+24' android/app/build.gradle.kts android/app/build.gradle
 
       - name: Analyze Dart
         working-directory: private-source
@@ -166,8 +166,8 @@ jobs:
           MIN_SDK="$("$APKANALYZER" manifest min-sdk "$APK")"
           TARGET_SDK="$("$APKANALYZER" manifest target-sdk "$APK")"
           echo "APK min SDK: $MIN_SDK; target SDK: $TARGET_SDK"
-          if [ "$MIN_SDK" != "23" ]; then
-            echo "::error::The packaged APK minSdk is $MIN_SDK, expected 23. Printing manifest-merger evidence."
+          if [ "$MIN_SDK" != "24" ]; then
+            echo "::error::The packaged APK minSdk is $MIN_SDK, expected 24. Printing manifest-merger evidence."
             for report in build/app/outputs/logs/manifest-merger-release-report.txt build/app/outputs/logs/manifest-merger-release-blame.txt; do
               if [ -f "$report" ]; then
                 echo "===== $report ====="
