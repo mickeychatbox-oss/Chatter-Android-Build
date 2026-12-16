@@ -1,46 +1,25 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#10152d">
-  <title>Mickey Chatbox — Chat now, right in your browser</title>
-  <meta name="description" content="Open Mickey Chatbox and start chatting in your browser. No APK download required.">
-  <link rel="icon" href="assets/chatter-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10152d">
+<title>Mickey Chatbox — Messages</title>
+<meta name="description" content="Sign in and chat with Mickey Chatbox directly on this page. No APK or separate app window required.">
+<link rel="icon" href="assets/chatter-icon.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="app-home">
 <header class="site-header">
-  <a class="brand" href="./" aria-label="Mickey Chatbox home"><img src="assets/chatter-icon.svg" alt="" width="42" height="42"><span>Mickey Chatbox</span></a>
-  <nav aria-label="Main navigation">
-    <a class="nav-chat" href="./app/">Open Chat <span aria-hidden="true">↗</span></a>
-    <a href="#features">Features</a><a href="#download">Get the app</a><a href="support.html">Support</a>
-  </nav>
+  <a class="brand" href="./" aria-label="Mickey Chatbox home"><img src="assets/chatter-icon.svg" alt="" width="38" height="38"><span>Mickey Chatbox</span></a>
+  <nav aria-label="Page sections"><a href="#features">Features</a><a href="#download">Download</a><a href="#support">Support</a></nav>
 </header>
 <main>
-  <section class="hero">
-    <div class="hero-copy">
-      <span class="eyebrow"><span class="pulse"></span> YOUR SPACE TO CONNECT</span>
-      <h1>Your conversations.<br><span>One tap away.</span></h1>
-      <p class="lead">Start chatting with Mickey Chatbox right in your browser. No APK, no installation and no waiting for a download. Open the web app and sign in to connect.</p>
-      <div class="hero-actions">
-        <a class="button primary" href="./app/"><span aria-hidden="true">💬</span> Chat now — open in browser <span aria-hidden="true">↗</span></a>
-        <a class="text-link" href="#download">Looking for the Android app? <span aria-hidden="true">↓</span></a>
-      </div>
-      <div class="trust-row"><span><i></i> No APK required</span><span><i></i> Works in a modern browser</span><span><i></i> Phone, tablet or desktop</span></div>
-    </div>
-    <div class="chat-embed">
-      <div class="embed-heading"><span class="online-dot"></span><b>Live Mickey Chatbox web app</b><a href="./app/" target="_blank" rel="noopener">Open full screen ↗</a></div>
-      <iframe src="./app/" title="Mickey Chatbox messaging app" loading="eager" allow="camera; microphone; clipboard-read; clipboard-write; display-capture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-      <p>Sign in or create an account inside the app above. No APK download is needed.</p>
-    </div> </section>
-
-  <section class="browser-banner">
-    <div class="browser-symbol">↗</div><div><b>Chat directly on this website</b><p>Tap Open Chat to use the same Mickey Chatbox web application—no APK download needed.</p></div><a class="button light" href="./app/">Open Chat</a>
+  <section class="app-workspace" aria-label="Mickey Chatbox messaging application">
+    <div class="app-titlebar"><span class="app-status-dot"></span><div><b>Messages</b><small>Sign in or create your account to start chatting</small></div><span class="web-label">WEB APP</span></div>
+    <iframe class="main-chat-app" src="./app/" title="Mickey Chatbox — sign in and chat" loading="eager" allow="camera; microphone; clipboard-read; clipboard-write; display-capture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
   </section>
 
   <section id="features" class="section features">
-    <div class="section-heading"><span class="eyebrow">MADE FOR EVERYDAY LIFE</span><h2>Stay in the conversation.</h2><p>Use the browser app or install the Android app. Both are built from the same application source.</p></div>
+    <div class="section-heading"><span class="eyebrow">MICKEY CHATBOX</span><h2>Everything in one place.</h2><p>Use the messaging app above directly on this page. No APK download, extra tab or separate chat page is required.</p></div>
     <div class="feature-grid">
       <article class="feature-card"><span class="feature-icon">💬</span><h3>Personal chats</h3><p>Keep one-to-one conversations and manage your contacts in one place.</p></article>
       <article class="feature-card"><span class="feature-icon">📎</span><h3>Share files</h3><p>Share supported attachments from your conversations.</p></article>
@@ -50,16 +29,15 @@
   </section>
 
   <section id="privacy" class="privacy-panel">
-    <div><span class="eyebrow">PRIVACY, IN PLAIN LANGUAGE</span><h2>Your conversations<br>deserve clarity.</h2><p>Chat history and attachments are stored in the app's private device storage. Account access, contact discovery and connection signalling use online services. On-device encryption does not by itself establish end-to-end encryption.</p><a class="text-link" href="privacy.html">Read the Privacy Policy <span aria-hidden="true">→</span></a></div>
+    <div><span class="eyebrow">PRIVACY, IN PLAIN LANGUAGE</span><h2>Your conversations<br>deserve clarity.</h2><p>Chat history and attachments are stored in the app's private device storage. Account access, contact discovery and connection signalling use online services. On-device encryption does not by itself establish end-to-end encryption.</p><a class="text-link" href="privacy.html">Read the Privacy Policy →</a></div>
     <div class="privacy-points"><div><b>On your device</b><span>Conversation history, drafts and saved attachments</span></div><div><b>Online services</b><span>Account access, contact lookups and connection coordination</span></div></div>
   </section>
 
   <section id="download" class="download-section">
-    <div><span class="eyebrow">PREFER AN INSTALLED APP?</span><h2>Get Mickey Chatbox for Android.</h2><p>Download the Android APK if you prefer an installed app. You can always return to the browser version to chat without installing anything.</p></div>
-    <div class="download-options"><a class="button primary" href="https://github.com/mickeychatbox-oss/Chatter-Android-Build/releases/latest/download/app-release.apk">↓ Download Android APK</a><a class="button secondary" href="./app/">Open browser app ↗</a></div>
+    <div><span class="eyebrow">OPTIONAL ANDROID DOWNLOAD</span><h2>Prefer an installed app?</h2><p>The browser messaging experience is available above. Download the Android APK only if you prefer an installed app.</p></div>
+    <div class="download-options"><a class="button primary" href="https://github.com/mickeychatbox-oss/Chatter-Android-Build/releases/latest/download/app-release.apk">↓ Download Android APK</a></div>
   </section>
-  <section class="install-note"><div><b>Using iPhone or iPad?</b><p>Open the browser app directly. You can use your browser's Share or menu option and choose “Add to Home Screen” when available.</p></div><a class="text-link" href="./app/">Open iPhone / iPad web app ↗</a></section>
+  <section id="support" class="install-note"><div><b>iPhone and iPad</b><p>Use the messaging interface at the top of this page. You can optionally add this website to your Home Screen from your browser menu.</p></div><div><a class="text-link" href="support.html">Support</a> · <a class="text-link" href="terms.html">Terms</a> · <a class="text-link" href="delete-account.html">Delete account</a></div></section>
 </main>
-<footer><a class="footer-brand" href="./">Mickey Chatbox</a><span>© 2026 Mickey Chatbox</span><div><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a><a href="delete-account.html">Delete account</a></div></footer>
-</body>
-</html>
+<footer><a class="footer-brand" href="./">Mickey Chatbox</a><span>© 2026 Mickey Chatbox</span><div><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="support.html">Support</a></div></footer>
+</body></html>
