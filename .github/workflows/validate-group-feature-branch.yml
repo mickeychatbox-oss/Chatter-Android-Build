@@ -78,3 +78,5 @@ jobs:
 # Revalidate 99 MB attachment bound and server-side group size limit.
 
 # Revalidate attachment group-path binding after latest source changes.
+
+# Revalidate FilePicker v12 API migration in group attachment flow.
