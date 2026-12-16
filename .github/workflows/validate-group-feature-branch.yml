@@ -83,3 +83,5 @@ jobs:
           retention-days: 7
 
 # Revalidate latest group-management fixes, including guarded membership RPC and key refresh.
+
+# Revalidate 99 MB attachment bound and server-side group size limit.
