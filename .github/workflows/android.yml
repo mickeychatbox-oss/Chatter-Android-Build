@@ -238,3 +238,4 @@ jobs:
 # Manual rebuild requested 2026-12-16: deploy current private Chatter main source.
 
 # Rebuild latest private main: 2026-12-16 release request.
+# Rebuild after duplicate-send integration: 2026-12-16.
