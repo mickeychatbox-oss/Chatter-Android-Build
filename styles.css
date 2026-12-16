@@ -20,3 +20,11 @@
 .app-home .download-section{margin-bottom:25px}
 @media(max-width:850px){.app-workspace{width:calc(100% - 20px);height:calc(100dvh - 78px);min-height:600px;margin:10px auto 62px;border-radius:15px}.app-titlebar{height:52px;flex-basis:52px;padding:0 13px}}
 @media(max-width:560px){.app-home .site-header{min-height:58px;padding:7px 12px}.app-home .brand{font-size:.9rem}.app-home .brand img{width:32px;height:32px}.app-home .site-header nav{gap:3px}.app-home .site-header nav a{font-size:.68rem;padding:7px 8px}.app-workspace{width:100%;height:calc(100dvh - 58px);min-height:570px;margin:0 auto 55px;border-left:0;border-right:0;border-radius:0;border-top:0}.app-titlebar{height:47px;flex-basis:47px}.app-titlebar small{font-size:.62rem}.web-label{font-size:.56rem}.main-chat-app{height:100%;min-height:0}}
+
+/* Mobile: keep the embedded app vertically pannable and leave the page scrollable. */
+.app-workspace{overscroll-behavior-y:auto}
+.main-chat-app{touch-action:pan-y pinch-zoom}
+@media(max-width:560px){
+  .app-workspace{height:72dvh;min-height:480px;max-height:780px;margin:0 auto 42px;overflow:visible}
+  .main-chat-app{height:100%;min-height:0;touch-action:pan-y pinch-zoom}
+}
