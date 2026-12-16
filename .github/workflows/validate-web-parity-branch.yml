@@ -92,8 +92,8 @@ jobs:
           lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
           matches = []
           for index, line in enumerate(lines):
-              if re.match(r"^[ ]*compileSdkVersion[ ]+33[ ]*$", line.rstrip("\\n")):
-                  matches.append((index, re.sub(r"33(?=[ ]*$)", "37", line.rstrip("\\n")) + ("\\n" if line.endswith("\\n") else "")))
+              if re.match(r"^[ ]*compileSdkVersion[ ]+33[ ]*$", line.rstrip()):
+                  matches.append((index, re.sub(r"33(?=[ ]*$)", "37", line.rstrip("\\n")) + (chr(10) if line.endswith(chr(10)) else "")))
               elif re.match(r"^[ ]*compileSdk[ ]*=[ ]*33[ ]*$", line.rstrip("\\n")):
                   matches.append((index, re.sub(r"33(?=[ ]*$)", "37", line.rstrip("\\n")) + ("\\n" if line.endswith("\\n") else "")))
           if len(matches) != 1:
