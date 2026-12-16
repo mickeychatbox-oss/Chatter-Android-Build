@@ -2,3 +2,21 @@
 .chat-embed{min-width:0;overflow:hidden;border:1px solid #8494df66;border-radius:23px;background:#10182f;box-shadow:0 30px 90px #0007,0 0 70px #667cff20}.embed-heading{height:55px;padding:0 17px;display:flex;align-items:center;gap:9px;background:linear-gradient(100deg,#253968,#1a294a);border-bottom:1px solid #ffffff18}.embed-heading b{font-size:.82rem}.embed-heading a{margin-left:auto;color:var(--cyan);font-size:.73rem;font-weight:800}.chat-embed iframe{display:block;width:100%;height:690px;border:0;background:#10152d}.chat-embed>p{margin:0;padding:11px 16px;color:#aab5d2;font-size:.7rem;border-top:1px solid #ffffff12}
 @media(max-width:850px){.chat-embed{width:100%;max-width:680px;margin:auto}.chat-embed iframe{height:720px}}
 @media(max-width:560px){.chat-embed{border-radius:17px}.embed-heading{height:50px;padding:0 12px}.embed-heading b{font-size:.72rem}.embed-heading a{font-size:.67rem}.chat-embed iframe{height:calc(100dvh - 160px);min-height:620px}.chat-embed>p{font-size:.65rem}}
+
+/* Homepage is the app shell: one embedded sign-in/chat surface, then supporting content. */
+.app-home{background:radial-gradient(ellipse at 50% -12%,#344b9566,transparent 38%),#090e20}
+.app-home .site-header{min-height:68px;padding:9px clamp(16px,4vw,54px)}
+.app-home .site-header nav a{padding:8px 12px;border-radius:9px}
+.app-home .site-header nav a:hover{background:#ffffff12}
+.app-workspace{width:min(1500px,calc(100% - 32px));height:calc(100dvh - 84px);min-height:640px;max-height:1050px;margin:14px auto 78px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #536797;border-radius:20px;background:#10152d;box-shadow:0 28px 85px #0008,0 0 60px #667cff18}
+.app-titlebar{height:57px;flex:0 0 57px;padding:0 18px;display:flex;align-items:center;gap:11px;background:linear-gradient(100deg,#1d2b50,#17213d);border-bottom:1px solid #ffffff18}
+.app-status-dot{width:8px;height:8px;border-radius:50%;background:#8de6d0;box-shadow:0 0 12px #8de6d077}
+.app-titlebar b,.app-titlebar small{display:block;line-height:1.35}
+.app-titlebar b{font-size:.88rem}
+.app-titlebar small{font-size:.68rem;color:#aab5d2;margin-top:2px}
+.web-label{margin-left:auto;padding:5px 9px;border:1px solid #6578a955;border-radius:7px;color:#b9c8ff;font-size:.62rem;font-weight:850;letter-spacing:.12em}
+.main-chat-app{display:block;width:100%;height:100%;flex:1 1 auto;min-height:0;border:0;background:#10152d}
+.app-home .section{padding-bottom:82px}
+.app-home .download-section{margin-bottom:25px}
+@media(max-width:850px){.app-workspace{width:calc(100% - 20px);height:calc(100dvh - 78px);min-height:600px;margin:10px auto 62px;border-radius:15px}.app-titlebar{height:52px;flex-basis:52px;padding:0 13px}}
+@media(max-width:560px){.app-home .site-header{min-height:58px;padding:7px 12px}.app-home .brand{font-size:.9rem}.app-home .brand img{width:32px;height:32px}.app-home .site-header nav{gap:3px}.app-home .site-header nav a{font-size:.68rem;padding:7px 8px}.app-workspace{width:100%;height:calc(100dvh - 58px);min-height:570px;margin:0 auto 55px;border-left:0;border-right:0;border-radius:0;border-top:0}.app-titlebar{height:47px;flex-basis:47px}.app-titlebar small{font-size:.62rem}.web-label{font-size:.56rem}.main-chat-app{height:100%;min-height:0}}
