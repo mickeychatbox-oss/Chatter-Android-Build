@@ -1,6 +1,10 @@
 name: Validate shared browser shell (private branch)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/validate-shared-browser-shell.yml'
   workflow_dispatch:
     inputs:
       source_sha:
@@ -18,7 +22,7 @@ jobs:
       - name: Fetch private development source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || 'refs/heads/feature/unify-web-and-native-app' }}
         shell: bash
         run: |
           set -euo pipefail
