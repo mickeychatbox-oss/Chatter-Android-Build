@@ -1,12 +1,11 @@
 name: Validate shared browser shell (private branch)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/validate-shared-browser-shell.yml'
   workflow_dispatch:
-    inputs:
-      source_sha:
-        description: "Exact private Chatter commit SHA to validate (blank uses private main)"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -18,7 +17,7 @@ jobs:
       - name: Fetch private development source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: 4a41ad9b61658efc7566a770d6785591a13182af
         shell: bash
         run: |
           set -euo pipefail
@@ -60,7 +59,7 @@ jobs:
       - name: Fetch private development source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_SHA: 4a41ad9b61658efc7566a770d6785591a13182af
         shell: bash
         run: |
           set -euo pipefail
