@@ -51,3 +51,80 @@ jobs:
       - name: Compile shared browser app
         working-directory: source
         run: flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+
+  validate-android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch private development source
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: 3e7783368e33a50355fd8bc9ad988e0758a994f1
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN"
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          unset AUTH
+          git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          git -C source checkout --detach FETCH_HEAD
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android platform scaffold if missing
+        working-directory: source
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org app.chatter.mobile --project-name chatter .
+          fi
+      - name: Configure Android identity
+        working-directory: source
+        run: python3 tool/configure_android.py
+      - name: Generate branded assets
+        working-directory: source
+        run: |
+          python3 -m pip install --user pillow
+          python3 tool/generate_brand_assets.py
+      - name: Resolve dependencies
+        working-directory: source
+        run: flutter pub get
+      - name: Align media_store_plus Android compile SDK
+        working-directory: source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          cache = Path.home() / ".pub-cache/hosted/pub.dev"
+          candidates = list(cache.glob("media_store_plus-*/android/build.gradle")) + list(cache.glob("media_store_plus-*/android/build.gradle.kts"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected one media_store_plus Gradle file, found {len(candidates)}")
+          path = candidates[0]
+          text = path.read_text(encoding="utf-8")
+          updated, count = re.subn(r"(?m)^(\s*compileSdkVersion\s+)33(\s*)$", r"\g<1>37\2", text)
+          if count != 1:
+              updated, count = re.subn(r"(?m)^(\s*compileSdk\s*=\s*)33(\s*)$", r"\g<1>37\2", text)
+          if count != 1:
+              raise SystemExit(f"Could not safely align compile SDK in {path}")
+          path.write_text(updated, encoding="utf-8")
+          PY
+      - name: Re-apply Android configuration
+        working-directory: source
+        run: python3 tool/configure_android.py
+      - name: Analyze
+        working-directory: source
+        run: flutter analyze --no-fatal-infos
+      - name: Test
+        working-directory: source
+        run: flutter test
+      - name: Compile Android debug APK
+        working-directory: source
+        run: flutter build apk --debug --target-platform android-arm64 --no-shrink
