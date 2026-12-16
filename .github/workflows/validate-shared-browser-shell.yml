@@ -33,6 +33,12 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Flutter web platform scaffold if missing
+        working-directory: source
+        run: |
+          if [ ! -d web ]; then
+            flutter create --platforms=web --project-name chatter .
+          fi
       - name: Resolve dependencies
         working-directory: source
         run: flutter pub get
