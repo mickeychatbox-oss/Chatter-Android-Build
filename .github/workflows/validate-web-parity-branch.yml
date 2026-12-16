@@ -12,6 +12,7 @@ permissions:
 jobs:
   validate-web:
     runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
       - name: Fetch private parity branch
         env:
