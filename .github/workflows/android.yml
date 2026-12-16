@@ -232,3 +232,5 @@ jobs:
             App version: 0.1.0
             Build number: ${{ github.run_number }}
           make_latest: true
+
+# Rebuild trigger: use the current validated private Chatter main source revision.
