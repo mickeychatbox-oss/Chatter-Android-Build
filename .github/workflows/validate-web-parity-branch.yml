@@ -27,6 +27,7 @@ jobs:
           unset AUTH
           git -C source fetch --depth 1 origin "$SOURCE_REF"
           git -C source checkout --detach FETCH_HEAD
+          git -C source log -1 --format='Validated private source: %H'
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
