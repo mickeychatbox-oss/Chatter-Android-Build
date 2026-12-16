@@ -122,7 +122,17 @@ jobs:
           path = Path('android/app/build.gradle.kts')
           text = path.read_text(encoding='utf-8')
           replacements = {
-              r'(?m)^(\\s*compileSdk\\s*=\\s*)flutter\\.compileSdkVersion\\s*      - name: Analyze
+              r'(?m)^(\s*compileSdk\s*=\s*)flutter\.compileSdkVersion\s*$': r'\g<1>37',
+              r'(?m)^(\s*minSdk\s*=\s*)flutter\.minSdkVersion\s*$': r'\g<1>24',
+              r'(?m)^(\s*targetSdk\s*=\s*)flutter\.targetSdkVersion\s*$': r'\g<1>36',
+          }
+          for pattern, replacement in replacements.items():
+              text, count = re.subn(pattern, replacement, text)
+              if count != 1:
+                  raise SystemExit(f'Expected one generated Gradle setting for {pattern}; got {count}')
+          path.write_text(text, encoding='utf-8')
+          PY
+      - name: Analyze
         working-directory: source
         run: flutter analyze --no-fatal-infos
       - name: Test
