@@ -81,3 +81,5 @@ jobs:
             source/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+# Revalidate latest group-management fixes, including guarded membership RPC and key refresh.
