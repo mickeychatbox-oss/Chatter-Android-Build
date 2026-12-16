@@ -169,3 +169,10 @@ jobs:
       - name: Build Android debug APK
         working-directory: source
         run: flutter build apk --debug --target-platform android-arm64 --no-shrink
+      - name: Upload Android debug APK for device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatter-parity-android-debug-apk
+          path: source/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
