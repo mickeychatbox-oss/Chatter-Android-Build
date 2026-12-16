@@ -72,15 +72,6 @@ jobs:
         working-directory: source
         run: flutter build apk --debug --target-platform android-arm64
 
-      - name: Upload validation outputs
-        uses: actions/upload-artifact@v4
-        with:
-          name: group-feature-branch-validation
-          path: |
-            source/build/web/
-            source/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
 
 # Revalidate latest group-management fixes, including guarded membership RPC and key refresh.
 
