@@ -68,9 +68,6 @@ jobs:
         working-directory: source
         run: flutter build web --release -t lib/main_web.dart --base-href /
 
-      - name: Build Android debug APK
-        working-directory: source
-        run: flutter build apk --debug --target-platform android-arm64
 
 
 # Revalidate latest group-management fixes, including guarded membership RPC and key refresh.
@@ -80,3 +77,5 @@ jobs:
 # Revalidate attachment group-path binding after latest source changes.
 
 # Revalidate FilePicker v12 API migration in group attachment flow.
+
+# Android release compilation is verified by the post-merge release workflow.
