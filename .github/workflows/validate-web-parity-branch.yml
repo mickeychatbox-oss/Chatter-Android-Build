@@ -10,6 +10,45 @@ permissions:
   contents: read
 
 jobs:
+  validate-ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Fetch private parity branch
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_REF: refs/heads/feature/unify-web-and-native-app
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN"
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          unset AUTH
+          git -C source fetch --depth 1 origin "$SOURCE_REF"
+          git -C source checkout --detach FETCH_HEAD
+          git -C source log -1 --format='Validated private source: %H'
+      - uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+      - name: Generate iOS scaffold if missing
+        working-directory: source
+        run: if [ ! -d ios ]; then flutter create --platforms=ios --org app.chatter.mobile --project-name chatter .; fi
+      - name: Resolve dependencies
+        working-directory: source
+        run: flutter pub get
+      - name: Analyze
+        working-directory: source
+        run: flutter analyze --no-fatal-infos
+      - name: Test
+        working-directory: source
+        run: flutter test
+      - name: Build iOS without signing
+        working-directory: source
+        run: flutter build ios --no-codesign --release -t lib/main.dart
+
   validate-web:
     runs-on: ubuntu-22.04
     timeout-minutes: 50
