@@ -59,7 +59,7 @@ jobs:
       - name: Fetch private development source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 3e7783368e33a50355fd8bc9ad988e0758a994f1
+          SOURCE_SHA: 7c67b8270cb97118b0023d1d713d7f86b1803c5b
         shell: bash
         run: |
           set -euo pipefail
