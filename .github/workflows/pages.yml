@@ -132,3 +132,5 @@ jobs:
         uses: actions/deploy-pages@v4
 
 # Redeploy trigger: use the current validated private Chatter main source revision.
+
+# Manual rebuild requested 2026-12-16: deploy current private Chatter main source.
