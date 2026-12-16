@@ -89,13 +89,20 @@ jobs:
           if len(candidates) != 1:
               raise SystemExit(f"Expected one media_store_plus Gradle file, found {len(candidates)}")
           path = candidates[0]
-          text = path.read_text(encoding="utf-8")
-          updated, count = re.subn(r"(?m)^(\\s*compileSdkVersion\\s+)33(\\s*)$", r"\\g<1>37\\2", text)
-          if count != 1:
-              updated, count = re.subn(r"(?m)^(\\s*compileSdk\\s*=\\s*)33(\\s*)$", r"\\g<1>37\\2", text)
-          if count != 1:
-              raise SystemExit(f"Could not safely align compile SDK in {path}")
-          path.write_text(updated, encoding="utf-8")
+          lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+          matches = []
+          for index, line in enumerate(lines):
+              if re.match(r"^[ ]*compileSdkVersion[ ]+33[ ]*$", line.rstrip("\\n")):
+                  matches.append((index, re.sub(r"33(?=[ ]*$)", "37", line.rstrip("\\n")) + ("\\n" if line.endswith("\\n") else "")))
+              elif re.match(r"^[ ]*compileSdk[ ]*=[ ]*33[ ]*$", line.rstrip("\\n")):
+                  matches.append((index, re.sub(r"33(?=[ ]*$)", "37", line.rstrip("\\n")) + ("\\n" if line.endswith("\\n") else "")))
+          if len(matches) != 1:
+              print(path.read_text(encoding="utf-8"))
+              raise SystemExit(f"Expected one compile SDK 33 declaration in {path}, found {len(matches)}")
+          index, updated = matches[0]
+          lines[index] = updated
+          path.write_text("".join(lines), encoding="utf-8")
+          print(f"Aligned {path} to compile SDK 37")
           PY
       - name: Pin Android SDK configuration
         working-directory: source
