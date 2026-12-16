@@ -137,3 +137,5 @@ jobs:
 
 # Redeploy latest private main: 2026-12-16 release request.
 # Redeploy after duplicate-send integration: 2026-12-16.
+
+# Redeploy after secure group-management integration and production migrations: 2026-12-16.
