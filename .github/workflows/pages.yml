@@ -130,3 +130,5 @@ jobs:
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4
+
+# Redeploy trigger: use the current validated private Chatter main source revision.
