@@ -86,9 +86,6 @@ jobs:
           if [ ! -d android ]; then
             flutter create --platforms=android --org app.chatter.mobile --project-name chatter .
           fi
-      - name: Configure Android identity
-        working-directory: source
-        run: python3 tool/configure_android.py
       - name: Generate branded assets
         working-directory: source
         run: |
@@ -116,9 +113,52 @@ jobs:
               raise SystemExit(f"Could not safely align compile SDK in {path}")
           path.write_text(updated, encoding="utf-8")
           PY
-      - name: Re-apply Android configuration
+      - name: Pin generated Android SDK configuration
         working-directory: source
-        run: python3 tool/configure_android.py
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path('android/app/build.gradle.kts')
+          text = path.read_text(encoding='utf-8')
+          replacements = {
+              r'(?m)^(\\s*compileSdk\\s*=\\s*)flutter\\.compileSdkVersion\\s*      - name: Analyze
+        working-directory: source
+        run: flutter analyze --no-fatal-infos
+      - name: Test
+        working-directory: source
+        run: flutter test
+      - name: Compile Android debug APK
+        working-directory: source
+        run: flutter build apk --debug --target-platform android-arm64 --no-shrink
+: r'\\g<1>37',
+              r'(?m)^(\\s*minSdk\\s*=\\s*)flutter\\.minSdkVersion\\s*      - name: Analyze
+        working-directory: source
+        run: flutter analyze --no-fatal-infos
+      - name: Test
+        working-directory: source
+        run: flutter test
+      - name: Compile Android debug APK
+        working-directory: source
+        run: flutter build apk --debug --target-platform android-arm64 --no-shrink
+: r'\\g<1>24',
+              r'(?m)^(\\s*targetSdk\\s*=\\s*)flutter\\.targetSdkVersion\\s*      - name: Analyze
+        working-directory: source
+        run: flutter analyze --no-fatal-infos
+      - name: Test
+        working-directory: source
+        run: flutter test
+      - name: Compile Android debug APK
+        working-directory: source
+        run: flutter build apk --debug --target-platform android-arm64 --no-shrink
+: r'\\g<1>36',
+          }
+          for pattern, replacement in replacements.items():
+              text, count = re.subn(pattern, replacement, text)
+              if count != 1:
+                  raise SystemExit(f'Expected one generated Gradle setting for {pattern}; got {count}')
+          path.write_text(text, encoding='utf-8')
+          PY
       - name: Analyze
         working-directory: source
         run: flutter analyze --no-fatal-infos
