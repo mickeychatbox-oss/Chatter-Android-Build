@@ -83,24 +83,20 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
           cache = Path.home() / ".pub-cache/hosted/pub.dev"
           candidates = list(cache.glob("media_store_plus-*/android/build.gradle")) + list(cache.glob("media_store_plus-*/android/build.gradle.kts"))
           if len(candidates) != 1:
               raise SystemExit(f"Expected one media_store_plus Gradle file, found {len(candidates)}")
           path = candidates[0]
           lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-          matches = []
-          for index, line in enumerate(lines):
-              if re.match(r"^[ ]*compileSdkVersion[ ]+33[ ]*$", line.rstrip()):
-                  matches.append((index, re.sub(r"33(?=[ ]*$)", "37", line.rstrip("\\n")) + (chr(10) if line.endswith(chr(10)) else "")))
-              elif re.match(r"^[ ]*compileSdk[ ]*=[ ]*33[ ]*$", line.rstrip("\\n")):
-                  matches.append((index, re.sub(r"33(?=[ ]*$)", "37", line.rstrip("\\n")) + ("\\n" if line.endswith("\\n") else "")))
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith("compileSdkVersion")]
           if len(matches) != 1:
               print(path.read_text(encoding="utf-8"))
-              raise SystemExit(f"Expected one compile SDK 33 declaration in {path}, found {len(matches)}")
-          index, updated = matches[0]
-          lines[index] = updated
+              raise SystemExit(f"Expected one compileSdkVersion declaration in {path}, found {len(matches)}")
+          index = matches[0]
+          newline = chr(10) if lines[index].endswith(chr(10)) else ""
+          indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
+          lines[index] = indent + "compileSdkVersion 37" + newline
           path.write_text("".join(lines), encoding="utf-8")
           print(f"Aligned {path} to compile SDK 37")
           PY
