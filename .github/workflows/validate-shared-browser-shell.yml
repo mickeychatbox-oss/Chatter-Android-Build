@@ -17,7 +17,7 @@ jobs:
       - name: Fetch private development source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 9ede2e51c0019dbefdbb5ed9d649e882fd2d5368
+          SOURCE_SHA: 7c67b8270cb97118b0023d1d713d7f86b1803c5b
         shell: bash
         run: |
           set -euo pipefail
@@ -118,55 +118,16 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
           path = Path('android/app/build.gradle.kts')
           text = path.read_text(encoding='utf-8')
-          replacements = {
-              r'(?m)^(\s*compileSdk\s*=\s*)flutter\.compileSdkVersion\s*$': r'\g<1>37',
-              r'(?m)^(\s*minSdk\s*=\s*)flutter\.minSdkVersion\s*$': r'\g<1>24',
-              r'(?m)^(\s*targetSdk\s*=\s*)flutter\.targetSdkVersion\s*$': r'\g<1>36',
-          }
-          for pattern, replacement in replacements.items():
-              text, count = re.subn(pattern, replacement, text)
-              if count != 1:
-                  raise SystemExit(f'Expected one generated Gradle setting for {pattern}; got {count}')
-          path.write_text(text, encoding='utf-8')
-          PY
-      - name: Analyze
-        working-directory: source
-        run: flutter analyze --no-fatal-infos
-      - name: Test
-        working-directory: source
-        run: flutter test
-      - name: Compile Android debug APK
-        working-directory: source
-        run: flutter build apk --debug --target-platform android-arm64 --no-shrink
-: r'\\g<1>37',
-              r'(?m)^(\\s*minSdk\\s*=\\s*)flutter\\.minSdkVersion\\s*      - name: Analyze
-        working-directory: source
-        run: flutter analyze --no-fatal-infos
-      - name: Test
-        working-directory: source
-        run: flutter test
-      - name: Compile Android debug APK
-        working-directory: source
-        run: flutter build apk --debug --target-platform android-arm64 --no-shrink
-: r'\\g<1>24',
-              r'(?m)^(\\s*targetSdk\\s*=\\s*)flutter\\.targetSdkVersion\\s*      - name: Analyze
-        working-directory: source
-        run: flutter analyze --no-fatal-infos
-      - name: Test
-        working-directory: source
-        run: flutter test
-      - name: Compile Android debug APK
-        working-directory: source
-        run: flutter build apk --debug --target-platform android-arm64 --no-shrink
-: r'\\g<1>36',
-          }
-          for pattern, replacement in replacements.items():
-              text, count = re.subn(pattern, replacement, text)
-              if count != 1:
-                  raise SystemExit(f'Expected one generated Gradle setting for {pattern}; got {count}')
+          for old, new in (
+              ('compileSdk = flutter.compileSdkVersion', 'compileSdk = 37'),
+              ('minSdk = flutter.minSdkVersion', 'minSdk = 24'),
+              ('targetSdk = flutter.targetSdkVersion', 'targetSdk = 36'),
+          ):
+              if old not in text:
+                  raise SystemExit(f'Missing generated Gradle setting: {old}')
+              text = text.replace(old, new, 1)
           path.write_text(text, encoding='utf-8')
           PY
       - name: Analyze
