@@ -1,11 +1,12 @@
 name: Validate shared browser shell (private branch)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/validate-shared-browser-shell.yml'
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Exact private Chatter commit SHA to validate (blank uses private main)"
+        required: false
+        type: string
 
 permissions:
   contents: read
