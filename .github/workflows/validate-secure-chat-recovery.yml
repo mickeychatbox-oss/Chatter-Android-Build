@@ -1,4 +1,4 @@
-name: Validate private secure-chat recovery branch
+name: Validate private secure-chat recovery branch (including retry-policy tests)
 
 on:
   push:
