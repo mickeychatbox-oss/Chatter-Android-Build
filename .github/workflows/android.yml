@@ -239,3 +239,5 @@ jobs:
 
 # Rebuild latest private main: 2026-12-16 release request.
 # Rebuild after duplicate-send integration: 2026-12-16.
+
+# Rebuild after secure group-management integration and production migrations: 2026-12-16.
