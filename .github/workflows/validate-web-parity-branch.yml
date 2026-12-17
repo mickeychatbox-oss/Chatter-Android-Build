@@ -122,8 +122,15 @@ jobs:
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
           git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
           unset AUTH
-          git -C source fetch --depth 1 origin "$SOURCE_REF"
+          if [ -n "${SOURCE_SHA:-}" ]; then
+            [[ "$SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo 'source_sha must be an exact 40-character commit SHA' >&2; exit 1; }
+            git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          else
+            git -C source fetch --depth 1 origin refs/heads/feature/unify-web-and-native-app
+          fi
           git -C source checkout --detach FETCH_HEAD
+          git -C source log -1 --format='Validated private source: %H'
+          git -C source status --short
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
