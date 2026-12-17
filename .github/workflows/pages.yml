@@ -166,7 +166,7 @@ jobs:
               }
             });
             try {
-              const response = await page.goto('http://127.0.0.1:4173/app/', { waitUntil: 'networkidle', timeout: 90000 });
+              const response = await page.goto('http://127.0.0.1:4173/Chatter-Android-Build/app/', { waitUntil: 'networkidle', timeout: 90000 });
               if (!response || !response.ok()) throw new Error('App document failed: ' + (response?.status() ?? 'no response'));
               await page.waitForTimeout(8000);
               const state = await page.evaluate(() => ({
