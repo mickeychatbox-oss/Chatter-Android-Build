@@ -140,7 +140,7 @@ jobs:
 
       - name: Install headless browser
         run: |
-          npm install --no-save playwright
+          npm install --no-save playwright pngjs
           npx playwright install --with-deps chromium
 
       - name: Verify Flutter web startup in a real browser
@@ -159,6 +159,16 @@ jobs:
           trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -rf "$TEST_ROOT"' EXIT
           node <<'NODE'
           const { chromium } = require('playwright');
+          const { PNG } = require('pngjs');
+          function paintedPixels(buffer) {
+            const png = PNG.sync.read(buffer);
+            let count = 0;
+            for (let i = 0; i < png.data.length; i += 4) {
+              const r = png.data[i], g = png.data[i + 1], b = png.data[i + 2];
+              if (r < 220 || g < 220 || b < 220) count++;
+            }
+            return count;
+          }
           (async () => {
             const browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=swiftshader'] });
             const page = await browser.newPage();
@@ -180,6 +190,7 @@ jobs:
               const state = await page.evaluate(() => ({
                 title: document.title,
                 canvases: document.querySelectorAll('flt-glass-pane canvas, canvas').length,
+                glassShadowCanvases: document.querySelector('flt-glass-pane')?.shadowRoot?.querySelectorAll('canvas').length ?? 0,
                 flutterView: !!document.querySelector('flt-glass-pane'),
                 engineLoaded: !!(window._flutter && window._flutter.loader),
                 bodyText: (document.body.innerText || '').slice(0, 1500),
@@ -187,14 +198,24 @@ jobs:
                 sceneHosts: document.querySelectorAll('flt-scene-host, flt-canvas, flt-glass-pane > *').length,
                 flutterScripts: [...document.scripts].map(script => script.src).filter(Boolean)
               }));
-              if (!state.engineLoaded || !state.flutterView || state.canvases < 1) {
+              if (!state.engineLoaded || !state.flutterView) {
                 throw new Error('Flutter did not render its app surface: ' + JSON.stringify(state));
               }
+              const initialShot = await page.screenshot();
+              const initialPainted = paintedPixels(initialShot);
+              if (initialPainted < 5000) throw new Error('Flutter startup screen appears blank; painted pixels=' + initialPainted + '; state=' + JSON.stringify(state));
+              // Fresh browser context should show the terms gate. Exercise the
+              // acceptance action and verify that the next screen also paints.
+              await page.mouse.click(640, 676);
+              await page.waitForTimeout(10000);
+              const afterAcceptance = await page.screenshot();
+              const acceptedPainted = paintedPixels(afterAcceptance);
+              if (acceptedPainted < 5000) throw new Error('App became blank after accepting Terms and Conditions; painted pixels=' + acceptedPainted);
               if (pageErrors.length) throw new Error('Browser runtime exceptions: ' + pageErrors.join('\n'));
               if (consoleErrors.length) throw new Error('Browser console diagnostics: ' + consoleErrors.join('\n'));
               const criticalAssets = failedAssets.filter(x => /\.js($|\?)|\.wasm($|\?)|\.mjs($|\?)/.test(x));
               if (criticalAssets.length) throw new Error('Critical Flutter assets failed: ' + criticalAssets.join('\n'));
-              console.log('PASS: Flutter engine loaded and rendered canvas. ' + JSON.stringify(state));
+              console.log('PASS: Flutter rendered startup and post-terms screens. ' + JSON.stringify({ ...state, initialPainted, acceptedPainted }));
             } catch (error) {
               await page.screenshot({ path: '/tmp/chatter-web-smoke-failure.png', fullPage: true }).catch(() => {});
               console.error(error.stack || error);
