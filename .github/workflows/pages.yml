@@ -252,7 +252,7 @@ jobs:
               const homeResponse = await page.goto('http://127.0.0.1:4173/Chatter-Android-Build/', { waitUntil: 'networkidle', timeout: 30000 });
               if (!homeResponse || !homeResponse.ok()) throw new Error('Main website failed to load.');
               const homeState = await page.evaluate(() => ({
-                appLink: [...document.querySelectorAll('a')].some(a => /\\.\\/app\\//.test(a.getAttribute('href') || '') && /go to web app/i.test(a.textContent || '')),
+                appLink: [...document.querySelectorAll('a')].some(a => (a.getAttribute('href') || '').endsWith('/app/') && /go to web app/i.test(a.textContent || '')),
                 embeddedAppCount: document.querySelectorAll('iframe').length
               }));
               if (!homeState.appLink || homeState.embeddedAppCount !== 0) {
