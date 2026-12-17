@@ -215,7 +215,9 @@ jobs:
           # is /Chatter-Android-Build/app/, while the deploy artifact stores
           # the app at _site/app/.
           TEST_ROOT="$(mktemp -d)"
-          mkdir -p "$TEST_ROOT/Chatter-Android-Build"
+          mkdir -p "$TEST_ROOT/Chatter-Android-Build/assets"
+          cp ../index.html ../styles.css ../privacy.html ../terms.html ../support.html ../delete-account.html "$TEST_ROOT/Chatter-Android-Build/"
+          cp -a ../assets/. "$TEST_ROOT/Chatter-Android-Build/assets/"
           ln -s "$PWD/_site/app" "$TEST_ROOT/Chatter-Android-Build/app"
           python3 -m http.server 4173 --directory "$TEST_ROOT" >/tmp/chatter-web-server.log 2>&1 &
           SERVER_PID=$!
@@ -247,6 +249,15 @@ jobs:
               }
             });
             try {
+              const homeResponse = await page.goto('http://127.0.0.1:4173/Chatter-Android-Build/', { waitUntil: 'networkidle', timeout: 30000 });
+              if (!homeResponse || !homeResponse.ok()) throw new Error('Main website failed to load.');
+              const homeState = await page.evaluate(() => ({
+                appLink: [...document.querySelectorAll('a')].some(a => /\\.\\/app\\//.test(a.getAttribute('href') || '') && /go to web app/i.test(a.textContent || '')),
+                embeddedAppCount: document.querySelectorAll('iframe').length
+              }));
+              if (!homeState.appLink || homeState.embeddedAppCount !== 0) {
+                throw new Error('Homepage must link to the separate web app and must not embed it: ' + JSON.stringify(homeState));
+              }
               const response = await page.goto('http://127.0.0.1:4173/Chatter-Android-Build/app/', { waitUntil: 'networkidle', timeout: 90000 });
               if (!response || !response.ok()) throw new Error('App document failed: ' + (response?.status() ?? 'no response'));
               await page.waitForTimeout(30000);
