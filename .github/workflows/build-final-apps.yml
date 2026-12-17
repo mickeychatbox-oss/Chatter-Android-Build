@@ -1,0 +1,160 @@
+name: Final production app builds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-final-apps.yml'
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact private Chatter commit SHA (leave empty for current parity branch)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  production-android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Fetch approved private source
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN"
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          unset AUTH
+          if [ -n "${SOURCE_SHA:-}" ]; then
+            [[ "$SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]
+            git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          else
+            git -C source fetch --depth 1 origin refs/heads/feature/unify-web-and-native-app
+          fi
+          git -C source checkout --detach FETCH_HEAD
+          git -C source log -1 --format='Production source commit: %H'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android scaffold if needed
+        working-directory: source
+        run: if [ ! -d android ]; then flutter create --platforms=android --org app.chatter.mobile --project-name chatter .; fi
+      - name: Align Android SDK
+        working-directory: source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          cache = Path.home() / ".pub-cache/hosted/pub.dev"
+          candidates = list(cache.glob("media_store_plus-*/android/build.gradle")) + list(cache.glob("media_store_plus-*/android/build.gradle.kts"))
+          if len(candidates) != 1: raise SystemExit(f"Expected one media_store_plus Gradle file, found {len(candidates)}")
+          path = candidates[0]
+          text = path.read_text()
+          import re
+          text, count = re.subn(r"(?m)^(\\s*compileSdkVersion\\s+).*$", r"\\g<1>37", text)
+          if count != 1: raise SystemExit("Could not align media_store_plus compile SDK")
+          path.write_text(text)
+          gradle = Path("android/app/build.gradle.kts")
+          text = gradle.read_text()
+          for old,new in (("compileSdk = flutter.compileSdkVersion","compileSdk = 37"),("minSdk = flutter.minSdkVersion","minSdk = 24"),("targetSdk = flutter.targetSdkVersion","targetSdk = 36")):
+            if old not in text: raise SystemExit(f"Missing Android setting: {old}")
+            text = text.replace(old,new,1)
+          gradle.write_text(text)
+          PY
+      - name: Configure Firebase and persistent release signing
+        working-directory: source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_FIREBASE_MESSAGING: '1'
+        run: python3 tool/configure_android.py
+      - name: Resolve dependencies
+        working-directory: source
+        run: flutter pub get
+      - name: Analyze and test
+        working-directory: source
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Build signed release APK and App Bundle
+        working-directory: source
+        run: |
+          flutter build apk --release --target-platform android-arm64 --no-shrink
+          flutter build appbundle --release
+      - name: Verify package identity and signing certificate
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          apksigner verify --print-certs "$APK" | tee /tmp/apk-cert.txt
+          grep -qi 'B9:18:49:24:51:99:5D:BD:E8:F3:0F:A5:77:BA:F5:4D:69:EC:D4:DF:09:A4:50:43:59:93:F6:E4:FC:90:D0:94' /tmp/apk-cert.txt
+          aapt dump badging "$APK" | grep -F "package: name='app.chatter.mobile.chatter'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mickey-chatbox-final-android-release
+          path: |
+            source/build/app/outputs/flutter-apk/app-release.apk
+            source/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+  production-web:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch approved private source
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN"
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          unset AUTH
+          if [ -n "${SOURCE_SHA:-}" ]; then
+            [[ "$SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]
+            git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          else
+            git -C source fetch --depth 1 origin refs/heads/feature/unify-web-and-native-app
+          fi
+          git -C source checkout --detach FETCH_HEAD
+          git -C source log -1 --format='Production web source commit: %H'
+      - uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+      - name: Generate web scaffold if needed
+        working-directory: source
+        run: if [ ! -d web ]; then flutter create --platforms=web --project-name chatter .; fi
+      - name: Resolve dependencies, analyze, test and build
+        working-directory: source
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mickey-chatbox-final-web-release
+          path: source/build/web/
+          if-no-files-found: error
+          retention-days: 30
