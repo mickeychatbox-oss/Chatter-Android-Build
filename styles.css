@@ -28,3 +28,7 @@
   .app-workspace{height:72dvh;min-height:480px;max-height:780px;margin:0 auto 42px;overflow:visible}
   .main-chat-app{height:100%;min-height:0;touch-action:pan-y pinch-zoom}
 }
+
+/* Dedicated web-app navigation; keep the public homepage focused on product information. */
+.site-header nav .nav-chat{padding:10px 17px;border-radius:12px;background:linear-gradient(110deg,#657cff,#8a70ed);color:#fff;font-weight:800;box-shadow:0 8px 24px #667cff35}
+@media(max-width:560px){.site-header nav .nav-chat{display:inline-flex;padding:8px 10px;font-size:.68rem}.site-header nav a:nth-child(2){display:inline-flex}}
