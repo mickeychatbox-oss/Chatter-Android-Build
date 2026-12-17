@@ -49,6 +49,7 @@ jobs:
           grep -F "Icons.share_outlined" lib/chatter_shell.dart
           grep -F "Icons.download_outlined" lib/chatter_shell.dart
           grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
+          grep -F "Android document providers sometimes return a PlatformFile without" lib/chatter_shell.dart
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -174,6 +175,7 @@ jobs:
           grep -F "Icons.share_outlined" lib/chatter_shell.dart
           grep -F "Icons.download_outlined" lib/chatter_shell.dart
           grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
+          grep -F "Android document providers sometimes return a PlatformFile without" lib/chatter_shell.dart
           grep -F "bool _isUuidLikeName(String? value)" lib/web_chatter_app.dart
           grep -F "get_contact_profile" lib/web_chatter_app.dart
           grep -F "'attachment_id': attachmentMessageId" lib/web_chatter_app.dart
