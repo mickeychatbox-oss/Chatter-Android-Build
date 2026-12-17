@@ -182,6 +182,14 @@ jobs:
               text = text.replace(old, new, 1)
           path.write_text(text, encoding='utf-8')
           PY
+      - name: Configure Firebase and Android call notifications
+        working-directory: source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_SKIP_RELEASE_SIGNING: '1'
+          REQUIRE_FIREBASE_MESSAGING: '1'
+        run: python3 tool/configure_android.py
+
       - name: Resolve dependencies
         working-directory: source
         run: flutter pub get
