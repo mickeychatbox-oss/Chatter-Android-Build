@@ -152,3 +152,5 @@ jobs:
 # Redeploy after secure group-management integration and production migrations: 2026-12-16.
 
 # Redeploy web startup compatibility fix from private source commit fd24ee269123dff022d99115f553c1cbac94811a.
+
+# Redeploy web runtime diagnostics and visible startup failure handling from private source commit 435facab43f8f9457ff16454343a184a16d03b7c.
