@@ -252,3 +252,5 @@ jobs:
 # Rebuild after duplicate-send integration: 2026-12-16.
 
 # Rebuild after secure group-management integration and production migrations: 2026-12-16.
+
+# Rebuild Android independently with offline-queue reconnect fix from private source commit 29c21942d21aff53fff5d186fe72205e7c7b99be.
