@@ -176,6 +176,8 @@ jobs:
           grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
           grep -F "bool _isUuidLikeName(String? value)" lib/web_chatter_app.dart
           grep -F "get_contact_profile" lib/web_chatter_app.dart
+          grep -F "'attachment_id': attachmentMessageId" lib/web_chatter_app.dart
+          grep -F "bytes: file.readAsByteStream()" lib/web_chatter_app.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
