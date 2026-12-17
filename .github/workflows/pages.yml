@@ -163,8 +163,10 @@ jobs:
             const browser = await chromium.launch({ headless: true });
             const page = await browser.newPage();
             const pageErrors = [];
+            const consoleErrors = [];
             const failedAssets = [];
             page.on('pageerror', error => pageErrors.push(error.stack || error.message));
+            page.on('console', message => { if (message.type() === 'error' || message.type() === 'warning') consoleErrors.push(message.type() + ': ' + message.text()); });
             page.on('requestfailed', request => failedAssets.push(request.url() + ' ' + request.failure()?.errorText));
             page.on('response', response => {
               if (response.status() >= 400 && /\.js($|\?)|\.wasm($|\?)|\.mjs($|\?)/.test(response.url())) {
@@ -174,19 +176,22 @@ jobs:
             try {
               const response = await page.goto('http://127.0.0.1:4173/Chatter-Android-Build/app/', { waitUntil: 'networkidle', timeout: 90000 });
               if (!response || !response.ok()) throw new Error('App document failed: ' + (response?.status() ?? 'no response'));
-              await page.waitForTimeout(8000);
+              await page.waitForTimeout(15000);
               const state = await page.evaluate(() => ({
                 title: document.title,
                 canvases: document.querySelectorAll('flt-glass-pane canvas, canvas').length,
                 flutterView: !!document.querySelector('flt-glass-pane'),
                 engineLoaded: !!(window._flutter && window._flutter.loader),
                 bodyText: (document.body.innerText || '').slice(0, 1500),
-                bodyHtml: document.body.innerHTML.slice(0, 3000)
+                bodyHtml: document.body.innerHTML.slice(0, 5000),
+                sceneHosts: document.querySelectorAll('flt-scene-host, flt-canvas, flt-glass-pane > *').length,
+                flutterScripts: [...document.scripts].map(script => script.src).filter(Boolean)
               }));
               if (!state.engineLoaded || !state.flutterView || state.canvases < 1) {
                 throw new Error('Flutter did not render its app surface: ' + JSON.stringify(state));
               }
               if (pageErrors.length) throw new Error('Browser runtime exceptions: ' + pageErrors.join('\n'));
+              if (consoleErrors.length) throw new Error('Browser console diagnostics: ' + consoleErrors.join('\n'));
               const criticalAssets = failedAssets.filter(x => /\.js($|\?)|\.wasm($|\?)|\.mjs($|\?)/.test(x));
               if (criticalAssets.length) throw new Error('Critical Flutter assets failed: ' + criticalAssets.join('\n'));
               console.log('PASS: Flutter engine loaded and rendered canvas. ' + JSON.stringify(state));
@@ -194,6 +199,7 @@ jobs:
               await page.screenshot({ path: '/tmp/chatter-web-smoke-failure.png', fullPage: true }).catch(() => {});
               console.error(error.stack || error);
               if (pageErrors.length) console.error('Runtime exceptions:\n' + pageErrors.join('\n'));
+              if (consoleErrors.length) console.error('Browser console diagnostics:\n' + consoleErrors.join('\n'));
               if (failedAssets.length) console.error('Failed assets:\n' + failedAssets.join('\n'));
               process.exitCode = 1;
             } finally {
@@ -201,6 +207,14 @@ jobs:
             }
           })();
           NODE
+
+      - name: Preserve browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatter-web-browser-failure
+          path: /tmp/chatter-web-smoke-failure.png
+          if-no-files-found: ignore
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
