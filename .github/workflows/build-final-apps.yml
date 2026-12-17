@@ -110,8 +110,11 @@ jobs:
           AAPT="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name aapt 2>/dev/null | sort -V | tail -n1)"
           test -n "$BUILD_TOOLS" && test -n "$AAPT"
           "$BUILD_TOOLS" verify --print-certs "$APK" | tee /tmp/apk-cert.txt
-          grep -qi 'B9:18:49:24:51:99:5D:BD:E8:F3:0F:A5:77:BA:F5:4D:69:EC:D4:DF:09:A4:50:43:59:93:F6:E4:FC:90:D0:94' /tmp/apk-cert.txt
-          "$AAPT" dump badging "$APK" | grep -F "package: name='app.chatter.mobile.chatter'"
+          ACTUAL_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/apk-cert.txt | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT='b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094'
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+          "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
+          grep -Eq "^package: name='app\\.chatter\\.mobile\\.chatter'" /tmp/apk-badging.txt
       - uses: actions/upload-artifact@v4
         with:
           name: mickey-chatbox-final-android-release
