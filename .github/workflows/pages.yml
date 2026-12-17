@@ -262,3 +262,5 @@ jobs:
 # Redeploy web exception details from private source commit 56ac136c003542fa308f2a14781748d85461fe06.
 
 # Redeploy web crash stack-trace diagnostics from private source commit c28db42596c83bbac0faedda5f862f3750c1bbb8.
+
+# Rebuild web bundle after null-safe legacy chat-record parsing fix (private source 3c14ebdf51a21c7488874446b6cde5c0eff3dd47).
