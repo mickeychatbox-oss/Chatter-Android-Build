@@ -50,6 +50,7 @@ jobs:
           grep -F "Icons.download_outlined" lib/chatter_shell.dart
           grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
           grep -F "Android document providers sometimes return a PlatformFile without" lib/chatter_shell.dart
+          grep -F "status: 'read'" lib/chatter_shell.dart
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -179,6 +180,9 @@ jobs:
           grep -F "get_contact_profile" lib/web_chatter_app.dart
           grep -F "'attachment_id': attachmentMessageId" lib/web_chatter_app.dart
           grep -F "bytes: file.readAsByteStream()" lib/web_chatter_app.dart
+          grep -F "_markStoredMessagesRead(session)" lib/web_chatter_app.dart
+          grep -F "await activeSession.sendReceipt(messageId: receivedId, status: 'read')" lib/web_chatter_app.dart
+          grep -F "Future<void> _downloadAttachment" lib/web_chatter_app.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
