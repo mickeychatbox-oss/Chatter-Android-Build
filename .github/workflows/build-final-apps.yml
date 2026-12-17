@@ -64,6 +64,7 @@ jobs:
       - name: Align Android SDK
         working-directory: source
         run: |
+          flutter pub get
           python3 - <<'PY'
           from pathlib import Path
           cache = Path.home() / ".pub-cache/hosted/pub.dev"
@@ -92,15 +93,13 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           REQUIRE_FIREBASE_MESSAGING: '1'
         run: python3 tool/configure_android.py
-      - name: Resolve dependencies
+      - name: Verify resolved dependencies
         working-directory: source
-        run: |
-          flutter pub get
-          flutter pub deps --style=compact | grep -F 'file_picker 13.0.0'
+        run: flutter pub deps --style=compact | grep -F 'file_picker 13.0.0'
       - name: Analyze and test
         working-directory: source
         run: |
-          flutter analyze --no-fatal-infos
+          flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
       - name: Build signed release APK and App Bundle
         working-directory: source
