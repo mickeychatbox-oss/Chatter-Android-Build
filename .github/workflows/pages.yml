@@ -148,9 +148,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m http.server 4173 --directory _site >/tmp/chatter-web-server.log 2>&1 &
+          # Mirror the GitHub Pages project path locally. Flutter's base href
+          # is /Chatter-Android-Build/app/, while the deploy artifact stores
+          # the app at _site/app/.
+          TEST_ROOT="$(mktemp -d)"
+          mkdir -p "$TEST_ROOT/Chatter-Android-Build"
+          ln -s "$PWD/_site/app" "$TEST_ROOT/Chatter-Android-Build/app"
+          python3 -m http.server 4173 --directory "$TEST_ROOT" >/tmp/chatter-web-server.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; rm -rf "$TEST_ROOT"' EXIT
           node <<'NODE'
           const { chromium } = require('playwright');
           (async () => {
