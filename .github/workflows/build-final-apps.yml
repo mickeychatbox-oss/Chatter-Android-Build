@@ -106,9 +106,12 @@ jobs:
           set -euo pipefail
           APK=build/app/outputs/flutter-apk/app-release.apk
           test -s "$APK"
-          apksigner verify --print-certs "$APK" | tee /tmp/apk-cert.txt
+          BUILD_TOOLS="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n1)"
+          AAPT="$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name aapt 2>/dev/null | sort -V | tail -n1)"
+          test -n "$BUILD_TOOLS" && test -n "$AAPT"
+          "$BUILD_TOOLS" verify --print-certs "$APK" | tee /tmp/apk-cert.txt
           grep -qi 'B9:18:49:24:51:99:5D:BD:E8:F3:0F:A5:77:BA:F5:4D:69:EC:D4:DF:09:A4:50:43:59:93:F6:E4:FC:90:D0:94' /tmp/apk-cert.txt
-          aapt dump badging "$APK" | grep -F "package: name='app.chatter.mobile.chatter'"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='app.chatter.mobile.chatter'"
       - uses: actions/upload-artifact@v4
         with:
           name: mickey-chatbox-final-android-release
