@@ -46,12 +46,16 @@ jobs:
         working-directory: source
         run: |
           grep -F "final hasPreview = kIsWeb ? _browserBytes != null : _temporaryFile != null;" lib/chatter_shell.dart
+          grep -F 'void _showChatNotice(String message)' lib/chatter_shell.dart
+          grep -F 'messenger.showMaterialBanner(MaterialBanner(' lib/chatter_shell.dart
           grep -F "Icons.share_outlined" lib/chatter_shell.dart
           grep -F "Icons.download_outlined" lib/chatter_shell.dart
           grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
           grep -F "Android document providers sometimes return a PlatformFile without" lib/chatter_shell.dart
           grep -F "status: 'read'" lib/chatter_shell.dart
           grep -F "_MickeyReceipt(status: delivery, color: Theme.of(context).colorScheme.onSurfaceVariant)" lib/chatter_shell.dart
+          grep -F 'void _showChatNotice(String message)' lib/chatter_shell.dart
+          grep -F 'messenger.showMaterialBanner(MaterialBanner(' lib/chatter_shell.dart
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
