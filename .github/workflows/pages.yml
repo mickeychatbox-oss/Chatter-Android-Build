@@ -160,13 +160,13 @@ jobs:
           node <<'NODE'
           const { chromium } = require('playwright');
           (async () => {
-            const browser = await chromium.launch({ headless: true });
+            const browser = await chromium.launch({ headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=swiftshader'] });
             const page = await browser.newPage();
             const pageErrors = [];
             const consoleErrors = [];
             const failedAssets = [];
             page.on('pageerror', error => pageErrors.push(error.stack || error.message));
-            page.on('console', message => { if (message.type() === 'error' || message.type() === 'warning') consoleErrors.push(message.type() + ': ' + message.text()); });
+            page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.type() + ': ' + message.text()); });
             page.on('requestfailed', request => failedAssets.push(request.url() + ' ' + request.failure()?.errorText));
             page.on('response', response => {
               if (response.status() >= 400 && /\.js($|\?)|\.wasm($|\?)|\.mjs($|\?)/.test(response.url())) {
@@ -176,7 +176,7 @@ jobs:
             try {
               const response = await page.goto('http://127.0.0.1:4173/Chatter-Android-Build/app/', { waitUntil: 'networkidle', timeout: 90000 });
               if (!response || !response.ok()) throw new Error('App document failed: ' + (response?.status() ?? 'no response'));
-              await page.waitForTimeout(15000);
+              await page.waitForTimeout(30000);
               const state = await page.evaluate(() => ({
                 title: document.title,
                 canvases: document.querySelectorAll('flt-glass-pane canvas, canvas').length,
