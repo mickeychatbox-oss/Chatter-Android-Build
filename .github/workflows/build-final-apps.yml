@@ -14,6 +14,8 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
   production-android:
@@ -127,7 +129,15 @@ jobs:
   production-web:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    concurrency:
+      group: chatter-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Checkout public website shell
+        uses: actions/checkout@v4
       - name: Fetch approved private source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
@@ -155,16 +165,60 @@ jobs:
       - name: Generate web scaffold if needed
         working-directory: source
         run: if [ ! -d web ]; then flutter create --platforms=web --project-name chatter .; fi
+      - name: Generate branded browser app icons and PWA manifest
+        working-directory: source
+        run: |
+          python3 -m pip install --user pillow
+          python3 tool/generate_brand_assets.py
       - name: Resolve dependencies, analyze, test and build
         working-directory: source
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
-          flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
-      - uses: actions/upload-artifact@v4
+          flutter build web --release --pwa-strategy=none -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          enablement: true
+      - name: Prepare website and separate web app
+        working-directory: source
+        run: |
+          set -euo pipefail
+          mkdir -p _site/assets _site/app
+          cp ../index.html ../styles.css ../privacy.html ../terms.html ../support.html ../delete-account.html _site/
+          cp ../assets/chatter-icon.svg _site/assets/
+          cp -a build/web/. _site/app/
+          python3 - <<'PY'
+          from pathlib import Path
+          page = Path('_site/app/index.html')
+          html = page.read_text(encoding='utf-8')
+          tags = '''
+          <meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+          <meta name="apple-mobile-web-app-title" content="Mickey Chatbox">
+          <meta name="mobile-web-app-capable" content="yes">
+          <meta name="theme-color" content="#10152d">
+          <link rel="manifest" href="manifest.json">
+          <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+          <style>html,body{width:100%;height:100%;margin:0;overflow:hidden}</style>
+          '''
+          if 'apple-mobile-web-app-capable' not in html:
+              html = html.replace('</head>', tags + '\\n</head>')
+          page.write_text(html, encoding='utf-8')
+          PY
+      - name: Upload web build artifact
+        uses: actions/upload-artifact@v4
         with:
           name: mickey-chatbox-final-web-release
           path: source/build/web/
           if-no-files-found: error
           retention-days: 30
+      - name: Upload website to GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: source/_site
+      - name: Deploy website independently
+        id: deployment
+        uses: actions/deploy-pages@v4
