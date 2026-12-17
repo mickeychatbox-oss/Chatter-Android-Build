@@ -42,6 +42,13 @@ jobs:
           fi
           git -C source checkout --detach FETCH_HEAD
           git -C source log -1 --format='Production source commit: %H'
+      - name: Verify photo action controls are present
+        working-directory: source
+        run: |
+          grep -F "final hasPreview = kIsWeb ? _browserBytes != null : _temporaryFile != null;" lib/chatter_shell.dart
+          grep -F "Icons.share_outlined" lib/chatter_shell.dart
+          grep -F "Icons.download_outlined" lib/chatter_shell.dart
+          grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -160,6 +167,13 @@ jobs:
           fi
           git -C source checkout --detach FETCH_HEAD
           git -C source log -1 --format='Production web source commit: %H'
+      - name: Verify photo action controls are present
+        working-directory: source
+        run: |
+          grep -F "final hasPreview = kIsWeb ? _browserBytes != null : _temporaryFile != null;" lib/chatter_shell.dart
+          grep -F "Icons.share_outlined" lib/chatter_shell.dart
+          grep -F "Icons.download_outlined" lib/chatter_shell.dart
+          grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
