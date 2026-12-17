@@ -133,6 +133,70 @@ jobs:
           page.write_text(html, encoding='utf-8')
           PY
 
+      - name: Set up Node.js for browser smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install headless browser
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Verify terms-to-sign-in flow in a real browser
+        working-directory: private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --directory _site >/tmp/chatter-web-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          node <<'NODE'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({ headless: true });
+            const page = await browser.newPage();
+            const errors = [];
+            page.on('pageerror', error => errors.push(error.stack || error.message));
+            page.on('console', message => {
+              if (message.type() === 'error') errors.push(message.text());
+            });
+            try {
+              await page.goto('http://127.0.0.1:4173/app/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+              await page.waitForTimeout(4000);
+              const before = await page.locator('body').innerText().catch(() => '');
+              if (/could not load this screen|minified:/i.test(before)) {
+                throw new Error('Flutter web app crashed before terms acceptance. Body: ' + before);
+              }
+              const accept = page.getByText('I agree and continue', { exact: true });
+              await accept.waitFor({ state: 'visible', timeout: 30000 });
+              await accept.click();
+              await page.waitForFunction(() => {
+                const text = document.body.innerText || '';
+                return /Create your account|Welcome back|Sign in|Email registration is ready|could not load this screen/i.test(text);
+              }, { timeout: 45000 });
+              const after = await page.locator('body').innerText().catch(() => '');
+              if (/could not load this screen|minified:/i.test(after)) {
+                throw new Error('Flutter web app crashed after terms acceptance. Body: ' + after);
+              }
+              if (!/Create your account|Welcome back|Sign in|Email registration is ready/i.test(after)) {
+                throw new Error('Expected authentication screen was not rendered. Body: ' + after);
+              }
+              if (errors.length) {
+                console.log('Browser console errors (non-fatal):\n' + errors.join('\n'));
+              }
+              console.log('PASS: terms accepted and authentication screen rendered.');
+            } catch (error) {
+              await page.screenshot({ path: '/tmp/chatter-web-smoke-failure.png', fullPage: true }).catch(() => {});
+              console.error(error.stack || error);
+              if (errors.length) console.error('Browser errors:\n' + errors.join('\n'));
+              process.exitCode = 1;
+            } finally {
+              await browser.close();
+            }
+          })();
+          NODE
+
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:
