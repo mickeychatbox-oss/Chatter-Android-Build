@@ -154,3 +154,5 @@ jobs:
 # Redeploy web startup compatibility fix from private source commit fd24ee269123dff022d99115f553c1cbac94811a.
 
 # Redeploy web runtime diagnostics and visible startup failure handling from private source commit 435facab43f8f9457ff16454343a184a16d03b7c.
+
+# Redeploy web exception details from private source commit 56ac136c003542fa308f2a14781748d85461fe06.
