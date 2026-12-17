@@ -86,7 +86,9 @@ jobs:
         run: python3 tool/configure_android.py
       - name: Resolve dependencies
         working-directory: source
-        run: flutter pub get
+        run: |
+          flutter pub get
+          flutter pub deps --style=compact | grep -F 'file_picker 13.0.0'
       - name: Analyze and test
         working-directory: source
         run: |
