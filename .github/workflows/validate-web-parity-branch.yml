@@ -1,5 +1,5 @@
 name: Validate cross-platform parity branch
-# Refresh after integrating the latest private main into the parity branch (2026-12-17).
+# Revalidate message delivery, FCM registration, background calls and WebRTC signalling from private feature branch (2026-12-17).
 
 on:
   workflow_dispatch:
