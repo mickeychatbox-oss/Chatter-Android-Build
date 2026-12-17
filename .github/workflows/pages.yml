@@ -102,7 +102,7 @@ jobs:
 
       - name: Build iPhone and iPad browser app
         working-directory: private-source
-        run: flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+        run: flutter build web --release --pwa-strategy=none -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
