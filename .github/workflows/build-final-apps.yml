@@ -62,7 +62,7 @@ jobs:
           path = candidates[0]
           text = path.read_text()
           import re
-          text, count = re.subn(r"(?m)^(\\s*compileSdkVersion\\s+).*$", r"\\g<1>37", text)
+          text, count = re.subn(r"(?m)^(\s*compileSdkVersion\s+).*$", r"\g<1>37", text)
           if count != 1: raise SystemExit("Could not align media_store_plus compile SDK")
           path.write_text(text)
           gradle = Path("android/app/build.gradle.kts")
