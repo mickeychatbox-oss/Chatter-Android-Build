@@ -150,3 +150,5 @@ jobs:
 # Redeploy after duplicate-send integration: 2026-12-16.
 
 # Redeploy after secure group-management integration and production migrations: 2026-12-16.
+
+# Redeploy web startup compatibility fix from private source commit fd24ee269123dff022d99115f553c1cbac94811a.
