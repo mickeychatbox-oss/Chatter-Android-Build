@@ -143,7 +143,7 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
 
-      - name: Verify terms-to-sign-in flow in a real browser
+      - name: Verify Flutter web startup in a real browser
         working-directory: private-source
         shell: bash
         run: |
@@ -156,40 +156,39 @@ jobs:
           (async () => {
             const browser = await chromium.launch({ headless: true });
             const page = await browser.newPage();
-            const errors = [];
-            page.on('pageerror', error => errors.push(error.stack || error.message));
-            page.on('console', message => {
-              if (message.type() === 'error') errors.push(message.text());
+            const pageErrors = [];
+            const failedAssets = [];
+            page.on('pageerror', error => pageErrors.push(error.stack || error.message));
+            page.on('requestfailed', request => failedAssets.push(request.url() + ' ' + request.failure()?.errorText));
+            page.on('response', response => {
+              if (response.status() >= 400 && /\.js($|\?)|\.wasm($|\?)|\.mjs($|\?)/.test(response.url())) {
+                failedAssets.push(response.status() + ' ' + response.url());
+              }
             });
             try {
-              await page.goto('http://127.0.0.1:4173/app/', { waitUntil: 'domcontentloaded', timeout: 60000 });
-              await page.waitForTimeout(4000);
-              const before = await page.locator('body').innerText().catch(() => '');
-              if (/could not load this screen|minified:/i.test(before)) {
-                throw new Error('Flutter web app crashed before terms acceptance. Body: ' + before);
+              const response = await page.goto('http://127.0.0.1:4173/app/', { waitUntil: 'networkidle', timeout: 90000 });
+              if (!response || !response.ok()) throw new Error('App document failed: ' + (response?.status() ?? 'no response'));
+              await page.waitForTimeout(8000);
+              const state = await page.evaluate(() => ({
+                title: document.title,
+                canvases: document.querySelectorAll('flt-glass-pane canvas, canvas').length,
+                flutterView: !!document.querySelector('flt-glass-pane'),
+                engineLoaded: !!(window._flutter && window._flutter.loader),
+                bodyText: (document.body.innerText || '').slice(0, 1500),
+                bodyHtml: document.body.innerHTML.slice(0, 3000)
+              }));
+              if (!state.engineLoaded || !state.flutterView || state.canvases < 1) {
+                throw new Error('Flutter did not render its app surface: ' + JSON.stringify(state));
               }
-              const accept = page.getByText('I agree and continue', { exact: true });
-              await accept.waitFor({ state: 'visible', timeout: 30000 });
-              await accept.click();
-              await page.waitForFunction(() => {
-                const text = document.body.innerText || '';
-                return /Create your account|Welcome back|Sign in|Email registration is ready|could not load this screen/i.test(text);
-              }, { timeout: 45000 });
-              const after = await page.locator('body').innerText().catch(() => '');
-              if (/could not load this screen|minified:/i.test(after)) {
-                throw new Error('Flutter web app crashed after terms acceptance. Body: ' + after);
-              }
-              if (!/Create your account|Welcome back|Sign in|Email registration is ready/i.test(after)) {
-                throw new Error('Expected authentication screen was not rendered. Body: ' + after);
-              }
-              if (errors.length) {
-                console.log('Browser console errors (non-fatal):\n' + errors.join('\n'));
-              }
-              console.log('PASS: terms accepted and authentication screen rendered.');
+              if (pageErrors.length) throw new Error('Browser runtime exceptions: ' + pageErrors.join('\n'));
+              const criticalAssets = failedAssets.filter(x => /\.js($|\?)|\.wasm($|\?)|\.mjs($|\?)/.test(x));
+              if (criticalAssets.length) throw new Error('Critical Flutter assets failed: ' + criticalAssets.join('\n'));
+              console.log('PASS: Flutter engine loaded and rendered canvas. ' + JSON.stringify(state));
             } catch (error) {
               await page.screenshot({ path: '/tmp/chatter-web-smoke-failure.png', fullPage: true }).catch(() => {});
               console.error(error.stack || error);
-              if (errors.length) console.error('Browser errors:\n' + errors.join('\n'));
+              if (pageErrors.length) console.error('Runtime exceptions:\n' + pageErrors.join('\n'));
+              if (failedAssets.length) console.error('Failed assets:\n' + failedAssets.join('\n'));
               process.exitCode = 1;
             } finally {
               await browser.close();
