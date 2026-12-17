@@ -126,10 +126,73 @@ jobs:
           <meta name="apple-mobile-web-app-capable" content="yes">
           <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
           <meta name="apple-mobile-web-app-title" content="Mickey Chatbox">
+          <meta name="mobile-web-app-capable" content="yes">
+          <meta name="theme-color" content="#10152d">
+          <link rel="manifest" href="manifest.json">
           <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+          <style>
+            html,body { width:100%; height:100%; margin:0; overflow:hidden; }
+            #chatter-install { position:fixed; z-index:99999; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); border:1px solid #8494df; border-radius:999px; padding:11px 16px; background:#18264a; color:#fff; font:600 14px system-ui,sans-serif; box-shadow:0 5px 24px #0006; }
+            #chatter-install[hidden] { display:none; }
+            #chatter-install-help { position:fixed; z-index:100000; inset:0; display:none; place-items:center; padding:24px; background:#050a18bb; font:15px/1.55 system-ui,sans-serif; color:#17213d; }
+            #chatter-install-help.open { display:grid; }
+            #chatter-install-help section { width:min(360px,100%); padding:24px; border-radius:18px; background:#fff; box-shadow:0 20px 70px #0008; }
+            #chatter-install-help h2 { margin:0 0 10px; font-size:20px; }
+            #chatter-install-help p { margin:0 0 16px; }
+            #chatter-install-help button { border:0; border-radius:10px; padding:10px 16px; background:#263b70; color:#fff; font-weight:700; }
+          </style>
           """
           if 'apple-mobile-web-app-capable' not in html:
               html = html.replace('</head>', tags + '\\n</head>')
+          install_ui = """
+          <button id="chatter-install" type="button" hidden>Add to Home Screen</button>
+          <div id="chatter-install-help" role="dialog" aria-modal="true" aria-labelledby="chatter-install-title">
+            <section>
+              <h2 id="chatter-install-title">Add Mickey Chatbox to your Home Screen</h2>
+              <p id="chatter-install-instructions">Open your browser menu and choose “Add to Home Screen” or “Install app”.</p>
+              <button id="chatter-install-close" type="button">Got it</button>
+            </section>
+          </div>
+          <script>
+          (() => {
+            const button = document.getElementById('chatter-install');
+            const help = document.getElementById('chatter-install-help');
+            const instructions = document.getElementById('chatter-install-instructions');
+            let installPrompt = null;
+            const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (standalone) return;
+            button.hidden = false;
+            window.addEventListener('beforeinstallprompt', event => {
+              event.preventDefault();
+              installPrompt = event;
+              button.textContent = 'Install Mickey Chatbox';
+            });
+            window.addEventListener('appinstalled', () => {
+              installPrompt = null;
+              button.hidden = true;
+            });
+            button.addEventListener('click', async () => {
+              if (installPrompt) {
+                const promptEvent = installPrompt;
+                installPrompt = null;
+                await promptEvent.prompt();
+                const choice = await promptEvent.userChoice;
+                if (choice && choice.outcome === 'accepted') button.hidden = true;
+                return;
+              }
+              const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+              instructions.textContent = ios
+                ? 'In Safari, tap Share, scroll down, then choose “Add to Home Screen”.'
+                : 'Open your browser menu (⋮) and choose “Add to Home Screen” or “Install app”. The exact label depends on your browser.';
+              help.classList.add('open');
+            });
+            document.getElementById('chatter-install-close').addEventListener('click', () => help.classList.remove('open'));
+            help.addEventListener('click', event => { if (event.target === help) help.classList.remove('open'); });
+          })();
+          </script>
+          """
+          if 'id="chatter-install"' not in html:
+              html = html.replace('</body>', install_ui + '\\n</body>')
           page.write_text(html, encoding='utf-8')
           PY
 
