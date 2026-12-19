@@ -15,8 +15,18 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact private Chatter commit SHA (leave empty for current parity branch)
+        description: Exact private Chatter commit SHA (used only when rebuilding Android)
         required: false
+        type: string
+      build_android:
+        description: Rebuild the Android APK/AAB (normally leave off for website repairs)
+        required: false
+        default: false
+        type: boolean
+      web_artifact_run_id:
+        description: Existing successful workflow run ID containing the Web app artifact
+        required: false
+        default: '50453206285'
         type: string
 
 permissions:
@@ -26,6 +36,7 @@ permissions:
 
 jobs:
   production-android:
+    if: github.event_name == 'workflow_dispatch' && inputs.build_android == true
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -149,8 +160,9 @@ jobs:
           retention-days: 30
 
   production-web:
+    # Website-shell changes deploy the already-built Web app artifact; no Flutter build.
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 15
     concurrency:
       group: chatter-pages
       cancel-in-progress: false
@@ -160,105 +172,30 @@ jobs:
     steps:
       - name: Checkout public website shell
         uses: actions/checkout@v4
-      - name: Fetch approved private source
-        env:
-          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
+      - name: Download existing Web app artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mickey-chatbox-final-web-release
+          path: _site/app
+          repository: mickeychatbox-oss/Chatter-Android-Build
+          run-id: ${{ inputs.web_artifact_run_id || '50453206285' }}
+          github-token: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+      - name: Prepare website shell around existing Web app
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$CHATTER_PRIVATE_REPO_TOKEN"
-          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
-          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
-          unset AUTH
-          if [ -n "${SOURCE_SHA:-}" ]; then
-            [[ "$SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]
-            git -C source fetch --depth 1 origin "$SOURCE_SHA"
-          else
-            git -C source fetch --depth 1 origin refs/heads/feature/unify-web-and-native-app
-          fi
-          git -C source checkout --detach FETCH_HEAD
-          git -C source log -1 --format='Production web source commit: %H'
-      - name: Verify photo action controls are present
-        working-directory: source
-        run: |
-          grep -F "final hasPreview = kIsWeb ? _browserBytes != null : _temporaryFile != null;" lib/chatter_shell.dart
-          grep -F "Icons.share_outlined" lib/chatter_shell.dart
-          grep -F "Icons.download_outlined" lib/chatter_shell.dart
-          grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
-          grep -F "Always consume the bytes returned by the picker" lib/chatter_shell.dart
-          grep -F "bool _isUuidLikeName(String? value)" lib/web_chatter_app.dart
-          grep -F "get_contact_profile" lib/web_chatter_app.dart
-          grep -F "'attachment_id': attachmentMessageId" lib/web_chatter_app.dart
-          grep -F "bytes: file.readAsByteStream()" lib/web_chatter_app.dart
-          grep -F "_markStoredMessagesRead(session)" lib/web_chatter_app.dart
-          grep -F "await activeSession.sendReceipt(messageId: receivedId, status: 'read')" lib/web_chatter_app.dart
-          grep -F "Future<void> _downloadAttachment" lib/web_chatter_app.dart
-          grep -F "final deliveryLabel =" lib/web_chatter_app.dart
-      - uses: subosito/flutter-action@v2.21.0
-        with:
-          channel: stable
-          cache: true
-      - name: Generate web scaffold if needed
-        working-directory: source
-        run: if [ ! -d web ]; then flutter create --platforms=web --project-name chatter .; fi
-      - name: Generate branded browser app icons and PWA manifest
-        working-directory: source
-        run: |
-          python3 -m pip install --user pillow
-          python3 tool/generate_brand_assets.py
-      - name: Resolve dependencies, analyze, test and build
-        working-directory: source
-        run: |
-          flutter pub get
-          flutter pub deps --style=compact | grep -F 'file_picker 13.0.0'
-          flutter analyze --no-fatal-infos
-          flutter test
-          flutter build web --release --pwa-strategy=none -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+          mkdir -p _site/assets
+          cp index.html styles.css privacy.html terms.html support.html delete-account.html _site/
+          cp assets/chatter-icon.svg _site/assets/
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
-          # Use the repository admin token to provision/repair Pages on forked build repos.
           token: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
           enablement: true
-      - name: Prepare website and separate web app
-        working-directory: source
-        run: |
-          set -euo pipefail
-          mkdir -p _site/assets _site/app
-          cp ../index.html ../styles.css ../privacy.html ../terms.html ../support.html ../delete-account.html _site/
-          cp ../assets/chatter-icon.svg _site/assets/
-          cp -a build/web/. _site/app/
-          python3 - <<'PY'
-          from pathlib import Path
-          page = Path('_site/app/index.html')
-          html = page.read_text(encoding='utf-8')
-          tags = '''
-          <meta name="apple-mobile-web-app-capable" content="yes">
-          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-          <meta name="apple-mobile-web-app-title" content="Mickey Chatbox">
-          <meta name="mobile-web-app-capable" content="yes">
-          <meta name="theme-color" content="#10152d">
-          <link rel="manifest" href="manifest.json">
-          <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-          <style>html,body{width:100%;height:100%;margin:0;overflow:hidden}</style>
-          '''
-          if 'apple-mobile-web-app-capable' not in html:
-              html = html.replace('</head>', tags + '\\n</head>')
-          page.write_text(html, encoding='utf-8')
-          PY
-      - name: Upload web build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: mickey-chatbox-final-web-release
-          path: source/build/web/
-          if-no-files-found: error
-          retention-days: 30
       - name: Upload website to GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
-          path: source/_site
+          path: _site
       - name: Deploy website independently
         id: deployment
         uses: actions/deploy-pages@v4
