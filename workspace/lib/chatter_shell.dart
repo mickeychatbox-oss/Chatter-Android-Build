@@ -3666,6 +3666,10 @@ class _ConversationPageState extends State<_ConversationPage> {
             );
             widget.chat.deliveryStatuses[attachmentId] = 'sent';
           }
+          // Persist the sent message while the attachment is still in the
+          // pending queue. If local persistence fails, keep the original
+          // selection so the user can retry instead of losing the media.
+          await widget.onPersist();
           _pendingAttachments.remove(pending);
           sentAttachments++;
           if (mounted) setState(() {});
