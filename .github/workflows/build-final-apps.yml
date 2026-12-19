@@ -4,6 +4,7 @@ name: Final production app builds
 # Rebuild after attachment layout, forwarding, and durable receipt corrections.
 # Include latest Web read-receipt preference correction.
 # Verify Web attachment forwarding analyzer warnings are cleared.
+# Verify Android attachment row sizing and browser-compatible cloud attachment decryption.
 
 on:
   push:
