@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   production-android:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_android == true
+    if: (github.event_name == 'workflow_dispatch' && inputs.build_android == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[android-build]'))
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -160,6 +160,7 @@ jobs:
           retention-days: 30
 
   production-web:
+    if: github.event_name != 'push'
     # Compile the Web app from the same approved private source revision as Android.
     runs-on: ubuntu-22.04
     timeout-minutes: 30
