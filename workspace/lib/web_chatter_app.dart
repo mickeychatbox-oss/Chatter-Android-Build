@@ -330,6 +330,104 @@ class _WebContactsPageState extends State<_WebContactsPage> {
   @override
   void initState() { super.initState(); _load(); }
 
+  void _watchIncomingCallsGlobally() {
+    _incomingCalls = Supabase.instance.client
+        .from('call_rooms')
+        .stream(primaryKey: ['id'])
+        .eq('direct_peer_id', widget.userId)
+        .listen(
+      _handleIncomingCallRows,
+      onError: (Object error, StackTrace stack) {
+        debugPrint('Web incoming-call Realtime listener failed: $error');
+      },
+    );
+    unawaited(_pollIncomingCalls());
+    _incomingCallPollTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => unawaited(_pollIncomingCalls()),
+    );
+  }
+
+  Future<void> _pollIncomingCalls() async {
+    if (_incomingCallPollInProgress || !mounted ||
+        Supabase.instance.client.auth.currentUser?.id != widget.userId) return;
+    _incomingCallPollInProgress = true;
+    try {
+      final rows = await Supabase.instance.client
+          .from('call_rooms')
+          .select('id,created_by,direct_peer_id,media_type,status,created_at')
+          .eq('direct_peer_id', widget.userId)
+          .eq('status', 'ringing')
+          .order('created_at')
+          .limit(20);
+      _handleIncomingCallRows(List<Map<String, dynamic>>.from(rows));
+    } catch (error) {
+      debugPrint('Web incoming-call recovery poll failed: $error');
+    } finally {
+      _incomingCallPollInProgress = false;
+    }
+  }
+
+  void _handleIncomingCallRows(List<Map<String, dynamic>> rows) {
+    if (!mounted || Supabase.instance.client.auth.currentUser?.id != widget.userId) return;
+    for (final row in rows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty || row['status'] != 'ringing' ||
+          row['created_by'] == widget.userId || !_handledIncomingCalls.add(id)) continue;
+      unawaited(_showIncomingCallGlobally(row));
+    }
+  }
+
+  Future<void> _showIncomingCallGlobally(Map<String, dynamic> call) async {
+    if (!mounted) return;
+    final roomId = call['id'] as String;
+    final callerId = call['created_by'] as String;
+    final mediaType = call['media_type'] as String? ?? 'audio';
+    var callerName = 'Your contact';
+    try {
+      final rows = await Supabase.instance.client.rpc(
+        'get_contact_profile',
+        params: {'p_user_id': callerId},
+      );
+      if (rows is List && rows.isNotEmpty) {
+        final name = (rows.first as Map)['display_name']?.toString().trim();
+        if (name != null && name.isNotEmpty) callerName = name;
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    final accept = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(mediaType == 'video' ? 'Incoming video call' : 'Incoming audio call'),
+        content: Text('$callerName is calling.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Decline')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Answer')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (accept == true) {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => MickeyCallScreen(
+        roomId: roomId, participantIds: [callerId], mediaType: mediaType, initiator: false,
+      )));
+    } else if (accept == false) {
+      try {
+        await GroupCallService().decline(roomId);
+      } catch (error) {
+        debugPrint('Could not decline incoming web call: $error');
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _incomingCallPollTimer?.cancel();
+    unawaited(_incomingCalls?.cancel());
+    super.dispose();
+  }
+
   bool _isUuidLikeName(String? value) {
     final name = value?.trim() ?? '';
     return name.isEmpty ||
@@ -511,14 +609,14 @@ class _WebChatPage extends StatefulWidget {
   @override
   State<_WebChatPage> createState() => _WebChatPageState();
 }
-class _WebChatPageState extends State<_WebChatPage> {
+class _WebChatPageState extends State<_WebChatPage> with WidgetsBindingObserver {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   final List<Map<String, dynamic>> _messages = [];
   LiveChatSession? _session;
   WebDirectFileTransfer? _fileTransfer;
-  StreamSubscription<List<Map<String, dynamic>>>? _incomingCalls;
-  final Set<String> _handledIncomingCalls = {};
+  Timer? _offlineSyncTimer;
+  bool _offlineSyncInProgress = false;
   WebAttachmentVault? _attachmentVault;
   final List<Map<String, dynamic>> _pendingFileSignals = [];
   bool _connecting = true, _sending = false;
@@ -537,49 +635,6 @@ class _WebChatPageState extends State<_WebChatPage> {
   final Map<String, String> _pendingReceipts = {};
   final Map<String, List<Map<String, dynamic>>> _pendingReactions = {};
   Map<String, dynamic>? _replyingTo;
-
-  void _watchIncomingCalls() {
-    final selfId = Supabase.instance.client.auth.currentUser?.id;
-    if (selfId == null) return;
-    _incomingCalls = Supabase.instance.client.from('call_rooms')
-        .stream(primaryKey: ['id'])
-        .eq('direct_peer_id', selfId)
-        .listen((rows) {
-      for (final row in rows) {
-        final id = row['id']?.toString();
-        if (id == null || !const {'ringing', 'active'}.contains(row['status']) || row['created_by'] != widget.peerId || !_handledIncomingCalls.add(id)) continue;
-        if (!mounted) return;
-        unawaited(_showIncomingCall(row));
-      }
-    }, onError: (Object _) {});
-  }
-
-  Future<void> _showIncomingCall(Map<String, dynamic> call) async {
-    if (!mounted) return;
-    final roomId = call['id'] as String;
-    final callerId = call['created_by'] as String;
-    final mediaType = call['media_type'] as String? ?? 'audio';
-    final accept = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(mediaType == 'video' ? 'Incoming video call' : 'Incoming audio call'),
-        content: Text('${_displayPeerName} is calling.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Decline')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Answer')),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    if (accept == true) {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => MickeyCallScreen(
-        roomId: roomId, participantIds: [callerId], mediaType: mediaType, initiator: false,
-      )));
-    } else {
-      try { await GroupCallService().end(roomId); } catch (_) {}
-    }
-  }
 
   Future<void> _searchMessages() async {
     final controller = TextEditingController(text: _searchQuery);
@@ -614,12 +669,19 @@ class _WebChatPageState extends State<_WebChatPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadHistory();
     _loadPeerProfile();
     _loadBlockedState();
-    _watchIncomingCalls();
     _expiryTimer = Timer.periodic(const Duration(minutes: 1), (_) => _expireMessages());
     _connect();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncPendingMessages());
+    }
   }
 
   Future<void> _loadPeerProfile() async {
@@ -989,6 +1051,7 @@ class _WebChatPageState extends State<_WebChatPage> {
     try {
       final session = await LiveChatSession.connect(
         peerId: widget.peerId,
+        autoSyncPending: false,
         onMessage: _receive,
         onSignal: (signal) {
           final transfer = _fileTransfer;
@@ -1027,6 +1090,12 @@ class _WebChatPageState extends State<_WebChatPage> {
       }
       _pendingFileSignals.clear();
       setState(() { _session = session; _connecting = false; _status = 'End-to-end encrypted'; });
+      _offlineSyncTimer?.cancel();
+      _offlineSyncTimer = Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => unawaited(_syncPendingMessages()),
+      );
+      await _syncPendingMessages();
       await _markStoredMessagesRead(session);
     } catch (error) {
       final detail = error.toString();
@@ -1043,6 +1112,24 @@ class _WebChatPageState extends State<_WebChatPage> {
           ),
         );
       }
+    }
+  }
+
+  Future<void> _syncPendingMessages() async {
+    final session = _session;
+    if (!mounted || session == null || _connecting || _offlineSyncInProgress) return;
+    _offlineSyncInProgress = true;
+    try {
+      await session.syncPending(
+        onMessage: _receive,
+        onStatus: (status) {
+          if (mounted && status.contains('remains queued')) {
+            setState(() => _status = status);
+          }
+        },
+      );
+    } finally {
+      _offlineSyncInProgress = false;
     }
   }
 
@@ -1554,9 +1641,10 @@ class _WebChatPageState extends State<_WebChatPage> {
     final finalDraft = _input.text;
     unawaited(_persistDraftValue(finalDraft).catchError((Object _) {}));
     _input.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     _peerTypingTimer?.cancel();
     _expiryTimer?.cancel();
-    unawaited(_incomingCalls?.cancel());
+    _offlineSyncTimer?.cancel();
     unawaited(_fileTransfer?.close());
     _scroll.dispose();
     unawaited(_session?.close());
@@ -1731,6 +1819,7 @@ class _WebAttachmentMediaPreviewState extends State<_WebAttachmentMediaPreview> 
   void initState() {
     super.initState();
     _load();
+    _watchIncomingCallsGlobally();
   }
 
   Future<void> _load() async {
