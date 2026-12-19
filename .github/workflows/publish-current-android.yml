@@ -1,0 +1,35 @@
+name: Publish current Android build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-current-android.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified Android build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 50470384576 --repo "${GITHUB_REPOSITORY}" --name mickey-chatbox-final-android-release --dir release
+          APK="$(find release -type f -name app-release.apk -print -quit)"
+          test -n "$APK"
+          mkdir -p publish
+          cp "$APK" publish/app-release.apk
+      - name: Publish APK as the latest GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create android-build-71 publish/app-release.apk \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Mickey Chatbox Android build 71" \
+            --notes "Built from the latest approved Chatter source with serialized incoming/offline attachment persistence fixes (commits ddb8a12 and 512e320)."
