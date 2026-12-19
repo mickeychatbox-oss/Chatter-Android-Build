@@ -1,6 +1,5 @@
 name: Validate cross-platform parity branch
 # Revalidate message delivery, FCM registration, background calls and WebRTC signalling from private feature branch (2026-12-17).
-# Temporary validation trigger for encrypted offline delivery resilience.
 
 on:
   workflow_dispatch:
