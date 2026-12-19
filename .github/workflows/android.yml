@@ -256,5 +256,3 @@ jobs:
 # Rebuild Android independently with offline-queue reconnect fix from private source commit 29c21942d21aff53fff5d186fe72205e7c7b99be.
 
 # Android-only rebuild: include duplicate live-delivery attachment recovery fix d64cc1c0a074d965d2de7bd90e4318f9facac181.
-
-# Rebuild Android with durable attachment queue fix from private source commit 437dc7c3f0e105bb910b48a6f1a4d10eacdaf0d4.
