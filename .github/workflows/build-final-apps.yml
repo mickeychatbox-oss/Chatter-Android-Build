@@ -2,6 +2,7 @@ name: Final production app builds
 # Rebuild after chat-notice timer lifecycle fix.
 # Rebuild after attachment layout, forwarding, and durable receipt corrections.
 # Include latest Web read-receipt preference correction.
+# Verify Web attachment forwarding analyzer warnings are cleared.
 
 on:
   push:
