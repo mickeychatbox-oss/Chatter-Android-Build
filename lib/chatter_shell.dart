@@ -2552,6 +2552,7 @@ class _ConversationPage extends StatefulWidget {
 class _ConversationPageState extends State<_ConversationPage> {
   final _message = TextEditingController();
   bool _sendingMessage = false;
+  final List<Map<String, dynamic>> _pendingAttachments = <Map<String, dynamic>>[];
   LiveChatSession? _liveSession;
   Future<void>? _connectingLiveChat;
   dynamic _fileTransfer;
@@ -3463,25 +3464,13 @@ class _ConversationPageState extends State<_ConversationPage> {
   Future<void> _send() async {
     final draftAtSend = _message.text;
     final value = draftAtSend.trim();
-    if (value.isEmpty) return;
+    if (value.isEmpty && _pendingAttachments.isEmpty) return;
     if (_sendingMessage) return;
     setState(() => _sendingMessage = true);
     try {
-    final peerId = widget.chat.peerId;
-    LiveChatSession? session = _liveSession;
-    final messageId = LiveChatSession.newMessageId();
-    final now = DateTime.now();
-    final reply = _replyingTo;
-    final replyText = reply?['text']?.toString() ?? '';
-    final replyPreview = replyText.length > 160 ? '${replyText.substring(0, 160)}…' : replyText;
-    final metadata = <String, dynamic>{};
-    if (reply != null) metadata.addAll({'kind': 'reply', 'reply_to': reply['id'], 'reply_preview': replyPreview});
-    if (widget.chat.disappearingAfterSeconds > 0) {
-      metadata['expires_at'] = now.toUtc().add(Duration(seconds: widget.chat.disappearingAfterSeconds)).toIso8601String();
-    }
-    final encryptedMetadata = metadata.isEmpty ? null : metadata;
-    if (peerId != null) {
-      if (session == null) {
+      final peerId = widget.chat.peerId;
+      LiveChatSession? session = _liveSession;
+      if (peerId != null && session == null) {
         try {
           await _connectLiveChat();
           session = _liveSession;
@@ -3489,50 +3478,143 @@ class _ConversationPageState extends State<_ConversationPage> {
           session = null;
         }
       }
-      if (session == null) {
-        if (mounted) _showChatNotice('Secure connection is unavailable. Check your internet and try again.');
+      if (peerId != null && session == null) {
+        _showChatNotice('Secure connection is unavailable. Check your internet and try again.');
         return;
       }
-      try {
-        if (mounted) setState(() { _lastOutgoingMessageId = messageId; });
-        await session.send(
-          peerId: peerId,
-          messageId: messageId,
-          text: value,
-          sentAt: now,
-          metadata: encryptedMetadata,
-        );
-      } catch (error) {
+
+      if (value.isNotEmpty) {
+        final messageId = LiveChatSession.newMessageId();
+        final now = DateTime.now();
+        final reply = _replyingTo;
+        final replyText = reply?['text']?.toString() ?? '';
+        final replyPreview = replyText.length > 160 ? '${replyText.substring(0, 160)}…' : replyText;
+        final metadata = <String, dynamic>{};
+        if (reply != null) metadata.addAll({'kind': 'reply', 'reply_to': reply['id'], 'reply_preview': replyPreview});
+        if (widget.chat.disappearingAfterSeconds > 0) {
+          metadata['expires_at'] = now.toUtc().add(Duration(seconds: widget.chat.disappearingAfterSeconds)).toIso8601String();
+        }
+        if (peerId != null) {
+          setState(() => _lastOutgoingMessageId = messageId);
+          await session!.send(
+            peerId: peerId,
+            messageId: messageId,
+            text: value,
+            sentAt: now,
+            metadata: metadata.isEmpty ? null : metadata,
+          );
+        }
         if (!mounted) return;
-        _showChatNotice('Message not sent: $error');
-        return;
+        setState(() {
+          widget.chat.messages.add(value);
+          widget.chat.messageIds.add(messageId);
+          if (metadata.isNotEmpty) widget.chat.messageMetadata[messageId] = metadata;
+          if (peerId != null) widget.chat.deliveryStatuses[messageId] = 'sent';
+          widget.chat.preview = value;
+          if (_message.text == draftAtSend) {
+            _message.clear();
+            widget.chat.draft = '';
+          } else {
+            widget.chat.draft = _message.text;
+          }
+          _replyingTo = null;
+        });
+        widget.onChanged();
+        await widget.onPersist();
+        await _applyPendingReactions(messageId);
       }
-    }
-    if (!mounted) return;
-    if (peerId != null) unawaited(session?.sendTyping(active: false));
-    setState(() {
-      widget.chat.messages.add(value);
-      widget.chat.messageIds.add(messageId);
-      if (encryptedMetadata != null) widget.chat.messageMetadata[messageId] = encryptedMetadata;
-      if (peerId != null && !widget.chat.deliveryStatuses.containsKey(messageId)) {
-        widget.chat.deliveryStatuses[messageId] = 'sent';
+
+      var sentAttachments = 0;
+      for (final pending in List<Map<String, dynamic>>.from(_pendingAttachments)) {
+        final attachmentId = pending['_pending_message_id'] as String? ?? LiveChatSession.newMessageId();
+        pending['_pending_message_id'] = attachmentId;
+        final name = pending['name'] as String? ?? 'Attachment';
+        final kind = pending['kind'] as String? ?? 'file';
+        final expiry = widget.chat.disappearingAfterSeconds > 0
+            ? DateTime.now().toUtc().add(Duration(seconds: widget.chat.disappearingAfterSeconds)).toIso8601String()
+            : null;
+        try {
+          Map<String, dynamic>? cloudMetadata = pending['_pending_cloud_metadata'] is Map
+              ? Map<String, dynamic>.from(pending['_pending_cloud_metadata'] as Map)
+              : null;
+          if (peerId != null && cloudMetadata == null) {
+            if (kIsWeb) {
+              final userId = Supabase.instance.client.auth.currentUser?.id;
+              if (userId == null) throw StateError('Sign in before sending attachments.');
+              final localId = pending['web_id'] as String? ?? pending['id'] as String?;
+              if (localId == null) throw StateError('The selected attachment is no longer available.');
+              final bytes = await (await WebAttachmentVault.open(userId: userId)).readBytes(localId);
+              cloudMetadata = await CloudAttachmentService().uploadBytes(
+                bytes: bytes, recipientId: peerId, attachmentId: attachmentId, name: name, kind: kind,
+              );
+            } else {
+              final temporary = await AttachmentVault.decryptToTemporary(pending);
+              try {
+                cloudMetadata = await CloudAttachmentService().upload(
+                  sourcePath: temporary.path, recipientId: peerId,
+                  attachmentId: attachmentId, name: name, kind: kind,
+                );
+              } finally {
+                if (await temporary.exists()) await temporary.delete();
+              }
+            }
+            if (expiry != null) cloudMetadata['expires_at'] = expiry;
+            pending['_pending_cloud_metadata'] = Map<String, dynamic>.from(cloudMetadata);
+          }
+
+          final localMetadata = Map<String, dynamic>.from(pending)
+            ..remove('_pending_message_id')
+            ..remove('_pending_cloud_metadata');
+          if (cloudMetadata != null && !kIsWeb) {
+            localMetadata['cloud_metadata'] = Map<String, dynamic>.from(cloudMetadata);
+          }
+          final encoded = '$_attachmentPrefix${jsonEncode(localMetadata)}';
+          if (!widget.chat.messageIds.contains(attachmentId)) {
+            widget.chat.messages.add(encoded);
+            widget.chat.messageIds.add(attachmentId);
+            if (expiry != null) widget.chat.messageMetadata[attachmentId] = {'expires_at': expiry};
+          }
+          if (peerId != null) widget.chat.deliveryStatuses[attachmentId] = 'sending';
+          widget.chat.preview = '📎 $name';
+          await widget.onPersist();
+
+          if (peerId != null) {
+            await session!.send(
+              peerId: peerId,
+              messageId: attachmentId,
+              text: '📎 $name',
+              sentAt: DateTime.now(),
+              metadata: cloudMetadata!,
+            );
+            widget.chat.deliveryStatuses[attachmentId] = 'sent';
+          }
+          _pendingAttachments.remove(pending);
+          sentAttachments++;
+          if (mounted) setState(() {});
+          widget.onChanged();
+          await widget.onPersist();
+        } catch (error) {
+          if (widget.chat.messageIds.contains(attachmentId)) {
+            widget.chat.deliveryStatuses[attachmentId] = 'failed';
+          }
+          await widget.onPersist();
+          _showChatNotice('Attachment not sent: $error. It remains selected; press Send to retry.');
+          break;
+        }
       }
-      widget.chat.preview = value;
-      if (_message.text == draftAtSend) {
-        _message.clear();
-        widget.chat.draft = '';
-      } else {
-        // Keep text entered while this message was in flight as the next draft.
-        widget.chat.draft = _message.text;
+      if (!mounted) return;
+      widget.onChanged();
+      await widget.onPersist();
+      if (sentAttachments > 0) {
+        _showChatNotice(peerId != null
+            ? '$sentAttachments attachment(s) sent.'
+            : '$sentAttachments attachment(s) saved securely on this device.');
+      } else if (peerId == null && value.isNotEmpty) {
+        _showChatNotice('Saved on this phone only. Add this person by their user ID to enable live messaging.');
       }
-      _replyingTo = null;
-    });
-    widget.onChanged();
-    await widget.onPersist();
-    await _applyPendingReactions(messageId);
-    if (peerId == null && mounted) {
-      _showChatNotice('Saved on this phone only. Add this person by their user ID to enable live messaging.');
-    }
+      setState(() {});
+    } catch (error) {
+      if (mounted) _showChatNotice('Message not sent: $error');
     } finally {
       if (mounted) setState(() => _sendingMessage = false);
     }
@@ -3606,145 +3688,72 @@ class _ConversationPageState extends State<_ConversationPage> {
     }
     File? stagedPickedFile;
     try {
-      final result = await FilePicker.pickFiles(type: type);
+      final result = await FilePicker.pickFiles(type: type, allowMultiple: true);
       if (result.isEmpty || !mounted) return;
-      final peerId = widget.chat.peerId;
+      var added = 0;
       for (final picked in result) {
-        // A contact chat must finish its secure-session handshake before we
-        // create a failed attachment bubble or start uploading encrypted data.
-        // The initial connection is asynchronous during page startup; wait for
-        // that same in-flight connection, or establish a fresh one here.
-        final readySession = peerId == null ? null : await _ensureLiveSession();
-        var uploadPath = picked.path;
         Uint8List? browserBytes;
+        var uploadPath = picked.path;
         var pickedSize = 0;
         if (kIsWeb) {
           browserBytes = await picked.readAsBytes();
           pickedSize = browserBytes.length;
-          if (browserBytes.isEmpty) {
-            throw StateError('The browser did not provide the selected file data. Choose the file again.');
-          }
+          if (browserBytes.isEmpty) throw StateError('The browser did not provide the selected file data. Choose it again.');
         } else {
-          // Always consume the bytes returned by the picker instead of trusting
-          // a provider URI or transient cache path. Some Android document
-          // providers expose a path that exists but cannot be streamed later.
           final selectedBytes = await picked.readAsBytes();
-          if (selectedBytes.isEmpty) {
-            throw StateError('Android returned an empty attachment. Choose the file again.');
-          }
+          if (selectedBytes.isEmpty) throw StateError('Android returned an empty attachment. Choose it again.');
           pickedSize = selectedBytes.length;
           final temporaryDirectory = await getTemporaryDirectory();
           final safeName = picked.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-          stagedPickedFile = File(
-            '${temporaryDirectory.path}/mickey-picked-${LiveChatSession.newMessageId()}-$safeName',
-          );
+          stagedPickedFile = File('${temporaryDirectory.path}/mickey-picked-${LiveChatSession.newMessageId()}-$safeName');
           await stagedPickedFile.writeAsBytes(selectedBytes, flush: true);
           uploadPath = stagedPickedFile.path;
         }
-        if (pickedSize < 1) throw StateError('The selected file size could not be read. Choose the file again.');
-        if (pickedSize > CloudAttachmentService.maxBytes) {
-          throw StateError('Attachments must be 100 MB or smaller.');
-        }
+        if (pickedSize < 1) throw StateError('The selected file size could not be read. Choose it again.');
+        if (pickedSize > CloudAttachmentService.maxBytes) throw StateError('Attachments must be 100 MB or smaller.');
+
         var attachmentKind = kind;
         if (kind == 'file') {
           final detectedKind = _kindFromName(picked.name);
           if (detectedKind == 'photo' || detectedKind == 'video' || detectedKind == 'audio') {
-            if (!await _requireMediaPermission(detectedKind)) {
-              if (stagedPickedFile != null && await stagedPickedFile.exists()) {
-                await stagedPickedFile.delete();
-              }
-              stagedPickedFile = null;
-              continue;
-            }
+            if (!await _requireMediaPermission(detectedKind)) continue;
             attachmentKind = detectedKind;
           }
         }
-        final metadata = kIsWeb
+
+        final local = kIsWeb
             ? await _saveBrowserAttachment(browserBytes!, picked.name, attachmentKind)
             : await AttachmentVault.save(
-                sourcePath: uploadPath!,
-                fileName: picked.name,
-                originalSize: pickedSize,
-                kind: attachmentKind,
+                sourcePath: uploadPath!, fileName: picked.name,
+                originalSize: pickedSize, kind: attachmentKind,
               );
-        final encoded = '$_attachmentPrefix${jsonEncode(metadata)}';
-        final attachmentMessageId = LiveChatSession.newMessageId();
-        final attachmentExpiresAt = widget.chat.disappearingAfterSeconds > 0
-            ? DateTime.now().toUtc().add(Duration(seconds: widget.chat.disappearingAfterSeconds)).toIso8601String()
-            : null;
-        if (attachmentExpiresAt != null) widget.chat.messageMetadata[attachmentMessageId] = {'expires_at': attachmentExpiresAt};
-        widget.chat.messages.add(encoded);
-        widget.chat.messageIds.add(attachmentMessageId);
-        if (widget.chat.peerId != null) widget.chat.deliveryStatuses[attachmentMessageId] = 'sending';
-        widget.chat.preview = '📎 ${picked.name}';
-        if (mounted) setState(() {});
-        widget.onChanged();
-        await widget.onPersist();
-        if (peerId != null) {
-          final session = readySession!;
-          try {
-            final cloudMetadata = kIsWeb
-                ? await CloudAttachmentService().uploadBytes(
-                    bytes: browserBytes!, recipientId: peerId,
-                    attachmentId: attachmentMessageId, name: picked.name, kind: attachmentKind,
-                  )
-                : await CloudAttachmentService().upload(
-                    sourcePath: uploadPath!, recipientId: peerId,
-                    attachmentId: attachmentMessageId, name: picked.name, kind: attachmentKind,
-                  );
-            if (attachmentExpiresAt != null) cloudMetadata['expires_at'] = attachmentExpiresAt;
-            if (!kIsWeb) {
-              metadata['cloud_metadata'] = Map<String, dynamic>.from(cloudMetadata);
-              final messageIndex = widget.chat.messageIds.indexOf(attachmentMessageId);
-              if (messageIndex >= 0 && messageIndex < widget.chat.messages.length) {
-                widget.chat.messages[messageIndex] =
-                    '$_attachmentPrefix${jsonEncode(metadata)}';
-              }
-              await widget.onPersist();
-            }
-            await session.send(
-              peerId: peerId,
-              messageId: attachmentMessageId,
-              text: '📎 ${picked.name}',
-              sentAt: DateTime.now(),
-              metadata: cloudMetadata,
-            );
-            widget.chat.deliveryStatuses[attachmentMessageId] = 'sent';
-          } catch (error) {
-            widget.chat.deliveryStatuses[attachmentMessageId] = 'failed';
-            await widget.onPersist();
-            rethrow;
-          }
-        }
+        _pendingAttachments.add(local);
+        added++;
+
         if (stagedPickedFile != null) {
           try {
             if (await stagedPickedFile.exists()) await stagedPickedFile.delete();
           } catch (cleanupError) {
-            debugPrint('Temporary attachment cleanup failed: $cleanupError');
+            debugPrint('Temporary picked-file cleanup failed: $cleanupError');
           }
           stagedPickedFile = null;
         }
       }
       if (!mounted) return;
-      widget.onChanged();
-      await widget.onPersist();
-      if (!mounted) return;
       setState(() {});
-      final sentLive = widget.chat.peerId != null;
-      _showChatNotice(sentLive
-          ? '${result.length} original file(s) transferred directly to the contact.'
-          : '${result.length} original file(s) saved securely on this device. Add the contact by user ID to send them live.');
+      if (added > 0) {
+        _showChatNotice('$added file(s) selected. Review the selection, then press Send.');
+      }
     } catch (error, stackTrace) {
-      debugPrint('Attachment selection/send failed: $error\\n$stackTrace');
+      debugPrint('Attachment selection failed: $error\n$stackTrace');
       if (stagedPickedFile != null) {
         try {
           if (await stagedPickedFile.exists()) await stagedPickedFile.delete();
         } catch (cleanupError) {
-          debugPrint('Temporary attachment cleanup failed: $cleanupError');
+          debugPrint('Temporary picked-file cleanup failed: $cleanupError');
         }
       }
-      if (!mounted) return;
-      _showChatNotice('Could not attach file: $error');
+      if (mounted) _showChatNotice('Could not select file: $error');
     }
   }
 
@@ -4160,9 +4169,33 @@ class _ConversationPageState extends State<_ConversationPage> {
       if (_replyingTo != null) Material(color: Theme.of(context).colorScheme.secondaryContainer, child: ListTile(dense: true, title: const Text('Replying to'), subtitle: Text(_replyingTo!['text'] as String? ?? '', maxLines: 1, overflow: TextOverflow.ellipsis), trailing: IconButton(tooltip: 'Cancel reply', onPressed: () => setState(() => _replyingTo = null), icon: const Icon(Icons.close)))),
       SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-          child: Row(children: [
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_pendingAttachments.isNotEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: _pendingAttachments.map((item) => Chip(
+                    avatar: Icon(
+                      (item['kind'] == 'photo') ? Icons.image_outlined
+                          : (item['kind'] == 'video') ? Icons.videocam_outlined
+                          : Icons.attach_file,
+                      size: 18,
+                    ),
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 180),
+                      child: Text(item['name'] as String? ?? 'Attachment', overflow: TextOverflow.ellipsis),
+                    ),
+                  )).toList(),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Row(children: [
             PopupMenuButton<String>(
               tooltip: 'Attach original file',
               icon: const Icon(Icons.add_circle_outline_rounded),
@@ -4193,7 +4226,9 @@ class _ConversationPageState extends State<_ConversationPage> {
             Expanded(child: TextField(controller: _message, minLines: 1, maxLines: 6, keyboardType: TextInputType.multiline, textInputAction: TextInputAction.newline, onSubmitted: (_) async => _send(), onChanged: (value) { widget.chat.draft = value; widget.onPersist(); final session = _liveSession; if (session != null) unawaited(session.sendTyping(active: value.trim().isNotEmpty)); }, decoration: const InputDecoration(hintText: 'Aa', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12)))),
             const SizedBox(width: 8),
             IconButton.filled(key: const ValueKey('send-message'), tooltip: _sendingMessage ? 'Sending message…' : 'Send message', onPressed: _sendingMessage ? null : _send, icon: _sendingMessage ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.send_rounded)),
-          ]),
+              ]),
+            ),
+          ],
         ),
       ),
     ]),
