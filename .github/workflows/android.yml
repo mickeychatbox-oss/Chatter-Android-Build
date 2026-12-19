@@ -44,7 +44,7 @@ jobs:
       - name: Fetch exact private source revision
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha || 'c4d7b722672bc06d70a1b9e37427d922675d29b2' }}
           SOURCE_BRANCH: ${{ github.event_name == 'push' && 'feature/unify-web-and-native-app' || github.event.client_payload.source_branch || 'main' }}
         shell: bash
         run: |
@@ -231,6 +231,7 @@ jobs:
           echo "APK package, SDK, versionCode and pinned signing certificate verified." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish APK download release
+        if: ${{ false }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-build-${{ github.run_number }}
