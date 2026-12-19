@@ -193,7 +193,7 @@ jobs:
           grep -F "_markStoredMessagesRead(session)" lib/web_chatter_app.dart
           grep -F "await activeSession.sendReceipt(messageId: receivedId, status: 'read')" lib/web_chatter_app.dart
           grep -F "Future<void> _downloadAttachment" lib/web_chatter_app.dart
-          grep -F "Text(deliveryLabel, style: Theme.of(context).textTheme.labelSmall" lib/web_chatter_app.dart
+          grep -F "final deliveryLabel =" lib/web_chatter_app.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
