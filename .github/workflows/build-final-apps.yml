@@ -55,7 +55,7 @@ jobs:
           grep -F "Icons.share_outlined" lib/chatter_shell.dart
           grep -F "Icons.download_outlined" lib/chatter_shell.dart
           grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
-          grep -F "Android document providers sometimes return a PlatformFile without" lib/chatter_shell.dart
+          grep -F "Always consume the bytes returned by the picker" lib/chatter_shell.dart
           grep -F "status: 'read'" lib/chatter_shell.dart
           grep -F "_MickeyReceipt(status: delivery, color: Theme.of(context).colorScheme.onSurfaceVariant)" lib/chatter_shell.dart
           grep -F 'void _showChatNotice(String message)' lib/chatter_shell.dart
@@ -184,7 +184,7 @@ jobs:
           grep -F "Icons.share_outlined" lib/chatter_shell.dart
           grep -F "Icons.download_outlined" lib/chatter_shell.dart
           grep -F "Icons.forward_to_inbox_outlined" lib/chatter_shell.dart
-          grep -F "Android document providers sometimes return a PlatformFile without" lib/chatter_shell.dart
+          grep -F "Always consume the bytes returned by the picker" lib/chatter_shell.dart
           grep -F "bool _isUuidLikeName(String? value)" lib/web_chatter_app.dart
           grep -F "get_contact_profile" lib/web_chatter_app.dart
           grep -F "'attachment_id': attachmentMessageId" lib/web_chatter_app.dart
