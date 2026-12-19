@@ -328,7 +328,7 @@ class _WebContactsPageState extends State<_WebContactsPage> {
   bool _loading = true;
   String? _error;
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() { super.initState(); _load(); _watchIncomingCallsGlobally(); }
 
   void _watchIncomingCallsGlobally() {
     _incomingCalls = Supabase.instance.client
