@@ -219,7 +219,8 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          # Use the repository admin token to provision/repair Pages on forked build repos.
+          token: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
           enablement: true
       - name: Prepare website and separate web app
         working-directory: source
