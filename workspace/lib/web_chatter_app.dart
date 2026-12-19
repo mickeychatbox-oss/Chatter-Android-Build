@@ -1980,7 +1980,6 @@ class _WebAttachmentMediaPreviewState extends State<_WebAttachmentMediaPreview> 
   void initState() {
     super.initState();
     _load();
-    _watchIncomingCallsGlobally();
   }
 
   Future<void> _load() async {
