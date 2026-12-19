@@ -1028,8 +1028,21 @@ class _WebChatPageState extends State<_WebChatPage> {
       _pendingFileSignals.clear();
       setState(() { _session = session; _connecting = false; _status = 'End-to-end encrypted'; });
       await _markStoredMessagesRead(session);
-    } catch (_) {
-      if (mounted) setState(() { _connecting = false; _status = _blockedByMe ? 'Blocked by you' : 'Could not establish the encrypted session. Check that this contact has opened a supported app.'; });
+    } catch (error) {
+      final detail = error.toString();
+      final visibleError = detail.length > 360 ? '${detail.substring(0, 360)}…' : detail;
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _status = _blockedByMe ? 'Blocked by you' : 'Secure chat setup failed: $visibleError';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Secure chat setup failed: $visibleError'),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
     }
   }
 
@@ -1589,12 +1602,19 @@ class _WebChatPageState extends State<_WebChatPage> {
           icon: const Icon(Icons.search),
         ),
       ],
-      bottom: PreferredSize(preferredSize: const Size.fromHeight(25), child: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+      bottom: PreferredSize(preferredSize: const Size.fromHeight(42), child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 2, 12, 7),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           Icon(Icons.lock, size: 12, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(width: 5),
-          Flexible(child: Text(_peerTyping ? 'Typing…' : _status, style: Theme.of(context).textTheme.labelSmall, overflow: TextOverflow.ellipsis)),
+          const SizedBox(width: 6),
+          Expanded(child: Text(
+            _peerTyping ? 'Typing…' : _status,
+            style: Theme.of(context).textTheme.labelSmall,
+            maxLines: 2,
+            softWrap: true,
+            overflow: TextOverflow.visible,
+            textAlign: TextAlign.center,
+          )),
         ]),
       )),
     ),
