@@ -24,7 +24,7 @@ jobs:
       - name: Fetch exact private feature branch
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_BRANCH: feature/unify-web-and-native-app
+          SOURCE_BRANCH: fix/secure-chat-connection-retry
         shell: bash
         run: |
           set -euo pipefail
@@ -36,14 +36,7 @@ jobs:
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" \
             clone --branch "$SOURCE_BRANCH" --single-branch \
             https://github.com/mickeychatbox-oss/Chatter.git private-source
-          git -C private-source checkout --detach c4d7b722672bc06d70a1b9e37427d922675d29b2
           unset AUTH
-
-      - name: Set up Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2.21.0
@@ -51,55 +44,16 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android platform scaffold if missing
+      - name: Create Flutter web scaffold if missing
         working-directory: private-source
         run: |
-          if [ ! -d android ]; then
-            flutter create --platforms=android --org app.chatter.mobile --project-name chatter .
+          if [ ! -d web ]; then
+            flutter create --platforms=web --project-name chatter .
           fi
-
-      - name: Configure Android identity
-        working-directory: private-source
-        run: python3 tool/configure_android.py
-
-      - name: Generate Chatter launcher icons
-        working-directory: private-source
-        run: |
-          python3 -m pip install --user pillow
-          python3 tool/generate_brand_assets.py
 
       - name: Resolve dependencies
         working-directory: private-source
         run: flutter pub get
-
-      - name: Align media_store_plus Android compile SDK
-        working-directory: private-source
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          cache = Path.home() / ".pub-cache/hosted/pub.dev"
-          candidates = list(cache.glob("media_store_plus-*/android/build.gradle")) + list(cache.glob("media_store_plus-*/android/build.gradle.kts"))
-          if len(candidates) != 1:
-              raise SystemExit(f"Expected exactly one media_store_plus Gradle file, found {len(candidates)}")
-          path = candidates[0]
-          content = path.read_text(encoding="utf-8")
-          patterns = [r"(?m)^(\\s*compileSdkVersion\\s+)33(\\s*)$", r"(?m)^(\\s*compileSdk\\s*=\\s*)33(\\s*)$"]
-          updated = content
-          count = 0
-          for pattern in patterns:
-              updated, count = re.subn(pattern, lambda m: m.group(1) + "37" + m.group(2), updated)
-              if count:
-                  break
-          if count != 1:
-              raise SystemExit(f"Could not safely update compile SDK in {path}; matches={count}")
-          path.write_text(updated, encoding="utf-8")
-          PY
-
-      - name: Re-apply Android configuration after Flutter migration
-        working-directory: private-source
-        run: python3 tool/configure_android.py
 
       - name: Analyze Dart
         working-directory: private-source
@@ -109,10 +63,6 @@ jobs:
         working-directory: private-source
         run: flutter test --reporter expanded
 
-      - name: Build Android release APK without publishing
+      - name: Compile browser client
         working-directory: private-source
-        run: flutter build apk --release --target-platform android-arm64 --no-shrink --build-name 0.1.0 --build-number 9001
-
-      - name: Verify Android APK exists
-        working-directory: private-source
-        run: test -s build/app/outputs/flutter-apk/app-release.apk
+        run: flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
