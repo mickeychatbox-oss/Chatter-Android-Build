@@ -2941,7 +2941,7 @@ class _ConversationPageState extends State<_ConversationPage> {
       final detail = error.toString();
       setState(() => _liveStatus = _blockedByMe
           ? 'Blocked by you'
-          : 'Connection failed: ${detail.length > 120 ? '${detail.substring(0, 120)}…' : detail}');
+          : 'Connection failed: ${detail.length > 360 ? '${detail.substring(0, 360)}…' : detail}');
       if (SecureChatRetryPolicy.shouldRetry(error)) _scheduleLiveReconnect();
     }
   }
