@@ -1,5 +1,6 @@
 name: Validate cross-platform parity branch
 # Revalidate message delivery, FCM registration, background calls and WebRTC signalling from private feature branch (2026-12-17).
+# Validate corrected offline-delivery diagnostics from private source ecd004ba0a3fca47ac96290f80847b2c3c205d69.
 
 on:
   workflow_dispatch:
