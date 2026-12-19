@@ -5,7 +5,7 @@ name: Final production app builds
 # Include latest Web read-receipt preference correction.
 # Verify Web attachment forwarding analyzer warnings are cleared.
 # Verify Android attachment row sizing and browser-compatible cloud attachment decryption.
-# Deploy latest Web source with encrypted offline-capable attachment uploads and persistent photo/video previews.
+# Deploy restored Web attachment persistence, encrypted cloud uploads, and persistent photo/video previews.
 
 on:
   push:
