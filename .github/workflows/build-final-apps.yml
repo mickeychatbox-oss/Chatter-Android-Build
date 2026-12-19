@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   production-android:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_android == true)
+    if: github.event_name == 'workflow_dispatch' && inputs.build_android == true
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -196,6 +196,9 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Web scaffold if needed
+        working-directory: source
+        run: if [ ! -d web ]; then flutter create --platforms=web --project-name chatter .; fi
       - name: Build production Web app
         working-directory: source
         run: |
