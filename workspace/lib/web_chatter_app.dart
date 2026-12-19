@@ -327,258 +327,20 @@ class _WebContactsPageState extends State<_WebContactsPage> {
   List<Map<String, dynamic>> _contacts = [];
   bool _loading = true;
   String? _error;
-  @override
-  void initState() { super.initState(); _load(); }
-
-  bool _isUuidLikeName(String? value) {
-    final name = value?.trim() ?? '';
-    return name.isEmpty ||
-        RegExp(
-          r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-        ).hasMatch(name);
-  }
-
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
-    try {
-      final store = _store ?? await WebChatStore.open(userId: widget.userId);
-      final rows = await Supabase.instance.client.rpc('list_my_contacts');
-      final contacts = (rows as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
-
-      // Resolve missing or UUID-shaped contact labels from the trusted profile RPC.
-      for (final person in contacts) {
-        final id = person['id']?.toString();
-        if (id == null || id.isEmpty) continue;
-        // Always refresh the display label from the trusted profile RPC so a
-        // stale/placeholder contact-list value cannot mask the real name.
-        try {
-          final profileRows = await Supabase.instance.client.rpc(
-            'get_contact_profile',
-            params: {'p_user_id': id},
-          );
-          if (profileRows is List && profileRows.isNotEmpty) {
-            final profile = Map<String, dynamic>.from(profileRows.first as Map);
-            final profileName = profile['display_name']?.toString().trim();
-            if (!_isUuidLikeName(profileName)) person['display_name'] = profileName;
-          }
-        } catch (_) {
-          // Keep a safe generic label when profile hydration is unavailable.
-        }
-        if (_isUuidLikeName(person['display_name']?.toString())) {
-          person['display_name'] = 'Chatter user';
-        }
-      }
-
-      await store.saveContacts(contacts.map((p) => p['id']).whereType<String>().toList());
-      if (!mounted) return;
-      setState(() { _store = store; _contacts = contacts; _loading = false; });
-    } catch (e) {
-      if (mounted) setState(() { _error = 'Could not load contacts. Check your connection and try again. $e'; _loading = false; });
-    }
-  }
-
-  Future<void> _findPeople() async {
-    final query = TextEditingController();
-    List<Map<String, dynamic>> results = [];
-    bool searching = false;
-    String? error;
-    await showDialog<void>(context: context, builder: (dialogContext) => StatefulBuilder(builder: (context, refresh) => AlertDialog(
-      title: const Text('Find people'),
-      content: SizedBox(width: 420, height: 420, child: Column(children: [
-        TextField(controller: query, autofocus: true, decoration: InputDecoration(labelText: 'Email, username or token', border: const OutlineInputBorder(), suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: () async {
-          if (query.text.trim().length < 3) { refresh(() => error = 'Enter at least 3 characters.'); return; }
-          refresh(() { searching = true; error = null; });
-          try {
-            final rows = await Supabase.instance.client.rpc('search_users', params: {'search_query': query.text.trim()});
-            refresh(() { results = (rows as List).map((e) => Map<String, dynamic>.from(e as Map)).toList(); searching = false; });
-          } catch (_) { refresh(() { error = 'Search failed. Try again.'; searching = false; }); }
-        })), onSubmitted: (_) async {
-          if (query.text.trim().length < 3) return;
-          refresh(() { searching = true; error = null; });
-          try {
-            final rows = await Supabase.instance.client.rpc('search_users', params: {'search_query': query.text.trim()});
-            refresh(() { results = (rows as List).map((e) => Map<String, dynamic>.from(e as Map)).toList(); searching = false; });
-          } catch (_) { refresh(() { error = 'Search failed. Try again.'; searching = false; }); }
-        }),
-        if (searching) const LinearProgressIndicator(),
-        if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-        Expanded(child: ListView(children: results.map((person) {
-          final display = (person['display_name'] as String?)?.trim();
-          return ListTile(
-            title: Text(display == null || display.isEmpty ? 'Chatter user' : display, softWrap: true),
-            subtitle: Text(person['username'] as String? ?? person['email_display'] as String? ?? '', softWrap: true),
-            trailing: IconButton(icon: const Icon(Icons.person_add_alt_1), onPressed: () async {
-              try {
-                await Supabase.instance.client.rpc('add_contact_by_id', params: {'target_user_id': person['id']});
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                await _load();
-              } catch (_) { refresh(() => error = 'Could not add this contact.'); }
-            }),
-          );
-        }).toList())),
-      ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close'))],
-    )));
-    query.dispose();
-  }
-
-  Future<void> _openRecentChats() async {
-    final store = _store;
-    if (store == null) return;
-    final chats = await store.loadChats();
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => SizedBox(
-        height: MediaQuery.sizeOf(sheetContext).height * 0.72,
-        child: chats.isEmpty
-          ? const Center(child: Text('No conversations yet. Open a contact to start chatting.'))
-          : ListView.separated(
-              itemCount: chats.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final chat = chats[index];
-                final peerId = chat['peer_id'] as String?;
-                final peerName = chat['peer_name'] as String? ?? 'Chatter user';
-                return ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                  title: Text(peerName, softWrap: true),
-                  subtitle: Text(chat['preview'] as String? ?? 'Open conversation', maxLines: 2, overflow: TextOverflow.ellipsis),
-                  onTap: peerId == null ? null : () {
-                    Navigator.pop(sheetContext);
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => _WebChatPage(peerId: peerId, peerName: peerName, store: store)));
-                  },
-                );
-              },
-            ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    drawer: Drawer(child: SafeArea(child: ListView(padding: EdgeInsets.zero, children: [
-      const Padding(padding: EdgeInsets.fromLTRB(18, 22, 18, 12), child: Text('Mickey Chatbox', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
-      ListTile(leading: const Icon(Icons.chat_bubble_outline), title: const Text('Chats'), onTap: () { Navigator.pop(context); _openRecentChats(); }),
-      ListTile(leading: const Icon(Icons.people_outline), title: const Text('Contacts'), onTap: () => Navigator.pop(context)),
-      const Divider(),
-      ListTile(leading: const Icon(Icons.person_outline), title: const Text('Profile'), onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const WebProfilePage())); }),
-      ListTile(leading: const Icon(Icons.lock_outline), title: const Text('Privacy and security'), onTap: () { Navigator.pop(context); final store = _store; if (store != null) Navigator.push(context, MaterialPageRoute(builder: (_) => WebPrivacyPage(store: store))); }),
-      ListTile(leading: const Icon(Icons.palette_outlined), title: const Text('Settings'), onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const WebSettingsPage())); }),
-      ListTile(leading: const Icon(Icons.tune), title: const Text('Permissions'), onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const WebPermissionsPage())); }),
-    ]))),
-    appBar: AppBar(title: const Text('Mickey Chatbox'), actions: [
-      IconButton(tooltip: 'Group chats', onPressed: _loading ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GroupChatsPage())), icon: const Icon(Icons.groups_outlined)),
-      IconButton(tooltip: 'Recent chats', onPressed: _loading ? null : _openRecentChats, icon: const Icon(Icons.chat_outlined)),
-      IconButton(tooltip: 'Refresh contacts', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
-      IconButton(tooltip: 'Sign out', onPressed: () => Supabase.instance.client.auth.signOut(), icon: const Icon(Icons.logout)),
-    ]),
-    floatingActionButton: FloatingActionButton.extended(onPressed: _loading ? null : _findPeople, icon: const Icon(Icons.person_add_alt_1), label: const Text('Find people')),
-    body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: Column(children: [
-      const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 4), child: Text('iPhone and iPad browser edition', style: TextStyle(fontWeight: FontWeight.w700))),
-      const Padding(padding: EdgeInsets.symmetric(horizontal: 22, vertical: 4), child: Text('Messages are end-to-end encrypted. Chat history is encrypted in this browser on this device. Clearing Safari website data can erase the local history and encryption key.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54))),
-      if (_loading) const Expanded(child: Center(child: CircularProgressIndicator()))
-      else if (_error != null) Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center))))
-      else if (_contacts.isEmpty) const Expanded(child: Center(child: Text('No contacts yet. Use Find people to add someone.')))
-      else Expanded(child: RefreshIndicator(onRefresh: _load, child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _contacts.length,
-        separatorBuilder: (_, __) => const Divider(height: 1, indent: 72),
-        itemBuilder: (context, index) {
-          final person = _contacts[index];
-          final name = (person['display_name'] as String? ?? 'Chatter user').trim();
-          final id = person['id'] as String?;
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-            title: Text(name.isEmpty ? 'Chatter user' : name, softWrap: true),
-            subtitle: Text(person['username'] as String? ?? '', softWrap: true),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: id == null || _store == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => _WebChatPage(peerId: id, peerName: name, store: _store!))),
-          );
-        },
-      ))),
-    ]))),
-  );
-}
-
-class _WebChatPage extends StatefulWidget {
-  const _WebChatPage({required this.peerId, required this.peerName, required this.store});
-  final String peerId;
-  final String peerName;
-  final WebChatStore store;
-  @override
-  State<_WebChatPage> createState() => _WebChatPageState();
-}
-class _WebChatPageState extends State<_WebChatPage> {
-  final _input = TextEditingController();
-  final _scroll = ScrollController();
-  final List<Map<String, dynamic>> _messages = [];
-  LiveChatSession? _session;
-  WebDirectFileTransfer? _fileTransfer;
   StreamSubscription<List<Map<String, dynamic>>>? _incomingCalls;
+  Timer? _incomingCallPollTimer;
   final Set<String> _handledIncomingCalls = {};
-  WebAttachmentVault? _attachmentVault;
-  final List<Map<String, dynamic>> _pendingFileSignals = [];
-  bool _connecting = true, _sending = false;
-  bool _peerTyping = false;
-  bool _blockedByMe = false;
-  int _disappearingAfterSeconds = 0;
-  Timer? _expiryTimer;
-  Timer? _peerTypingTimer;
-  Timer? _draftSaveTimer;
-  String _status = 'Preparing encrypted chat…';
-  String? _peerAvatarUrl;
-  String? _peerDisplayName;
-  String get _displayPeerName => (_peerDisplayName?.trim().isNotEmpty ?? false) ? _peerDisplayName!.trim() : widget.peerName;
-  String _searchQuery = '';
-  Future<void> _chatWrite = Future<void>.value();
-  final Map<String, String> _pendingReceipts = {};
-  final Map<String, List<Map<String, dynamic>>> _pendingReactions = {};
-  Map<String, dynamic>? _replyingTo;
+  bool _incomingCallPollInProgress = false;
 
-  void _watchIncomingCalls() {
-    final selfId = Supabase.instance.client.auth.currentUser?.id;
-    if (selfId == null) return;
-    _incomingCalls = Supabase.instance.client.from('call_rooms')
-        .stream(primaryKey: ['id'])
-        .eq('direct_peer_id', selfId)
-        .listen((rows) {
-      for (final row in rows) {
-        final id = row['id']?.toString();
-        if (id == null || !const {'ringing', 'active'}.contains(row['status']) || row['created_by'] != widget.peerId || !_handledIncomingCalls.add(id)) continue;
-        if (!mounted) return;
-        unawaited(_showIncomingCall(row));
-      }
-    }, onError: (Object _) {});
-  }
-
-  Future<void> _showIncomingCall(Map<String, dynamic> call) async {
-    if (!mounted) return;
-    final roomId = call['id'] as String;
-    final callerId = call['created_by'] as String;
-    final mediaType = call['media_type'] as String? ?? 'audio';
-    final accept = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(mediaType == 'video' ? 'Incoming video call' : 'Incoming audio call'),
-        content: Text('${_displayPeerName} is calling.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Decline')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Answer')),
-        ],
-      ),
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _watchIncomingCalls();
+    _incomingCallPollTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => unawaited(_pollIncomingCalls()),
     );
-    if (!mounted) return;
-    if (accept == true) {
-      await Navigator.push(context, MaterialPageRoute(builder: (_) => MickeyCallScreen(
-        roomId: roomId, participantIds: [callerId], mediaType: mediaType, initiator: false,
-      )));
-    } else {
-      try { await GroupCallService().end(roomId); } catch (_) {}
-    }
   }
 
   Future<void> _searchMessages() async {
@@ -614,12 +376,19 @@ class _WebChatPageState extends State<_WebChatPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadHistory();
     _loadPeerProfile();
     _loadBlockedState();
-    _watchIncomingCalls();
     _expiryTimer = Timer.periodic(const Duration(minutes: 1), (_) => _expireMessages());
     _connect();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncPendingMessages());
+    }
   }
 
   Future<void> _loadPeerProfile() async {
@@ -989,6 +758,7 @@ class _WebChatPageState extends State<_WebChatPage> {
     try {
       final session = await LiveChatSession.connect(
         peerId: widget.peerId,
+        autoSyncPending: false,
         onMessage: _receive,
         onSignal: (signal) {
           final transfer = _fileTransfer;
@@ -1027,6 +797,12 @@ class _WebChatPageState extends State<_WebChatPage> {
       }
       _pendingFileSignals.clear();
       setState(() { _session = session; _connecting = false; _status = 'End-to-end encrypted'; });
+      _offlineSyncTimer?.cancel();
+      _offlineSyncTimer = Timer.periodic(
+        const Duration(seconds: 10),
+        (_) => unawaited(_syncPendingMessages()),
+      );
+      await _syncPendingMessages();
       await _markStoredMessagesRead(session);
     } catch (error) {
       final detail = error.toString();
@@ -1043,6 +819,24 @@ class _WebChatPageState extends State<_WebChatPage> {
           ),
         );
       }
+    }
+  }
+
+  Future<void> _syncPendingMessages() async {
+    final session = _session;
+    if (!mounted || session == null || _connecting || _offlineSyncInProgress) return;
+    _offlineSyncInProgress = true;
+    try {
+      await session.syncPending(
+        onMessage: _receive,
+        onStatus: (status) {
+          if (mounted && status.contains('remains queued')) {
+            setState(() => _status = status);
+          }
+        },
+      );
+    } finally {
+      _offlineSyncInProgress = false;
     }
   }
 
@@ -1554,9 +1348,10 @@ class _WebChatPageState extends State<_WebChatPage> {
     final finalDraft = _input.text;
     unawaited(_persistDraftValue(finalDraft).catchError((Object _) {}));
     _input.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     _peerTypingTimer?.cancel();
     _expiryTimer?.cancel();
-    unawaited(_incomingCalls?.cancel());
+    _offlineSyncTimer?.cancel();
     unawaited(_fileTransfer?.close());
     _scroll.dispose();
     unawaited(_session?.close());
