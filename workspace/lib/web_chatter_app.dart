@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'live_chat_session.dart';
+import 'offline_delivery_service.dart';
 import 'group_call_service.dart';
 import 'mickey_call_screen.dart';
 import 'group_chats_page.dart';
@@ -322,13 +323,37 @@ class _WebContactsPage extends StatefulWidget {
   @override
   State<_WebContactsPage> createState() => _WebContactsPageState();
 }
-class _WebContactsPageState extends State<_WebContactsPage> {
+class _WebContactsPageState extends State<_WebContactsPage> with WidgetsBindingObserver {
   WebChatStore? _store;
   List<Map<String, dynamic>> _contacts = [];
   bool _loading = true;
   String? _error;
+  Timer? _globalQueueSyncTimer;
+  bool _globalQueueSyncInProgress = false;
+  StreamSubscription<List<Map<String, dynamic>>>? _incomingCalls;
+  Timer? _incomingCallPollTimer;
+  final Set<String> _handledIncomingCalls = {};
+  bool _incomingCallPollInProgress = false;
+
   @override
-  void initState() { super.initState(); _load(); _watchIncomingCallsGlobally(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _watchIncomingCallsGlobally();
+    _globalQueueSyncTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => unawaited(_syncOfflineQueuesGlobally()),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncOfflineQueuesGlobally());
+      unawaited(_pollIncomingCalls());
+    }
+  }
 
   void _watchIncomingCallsGlobally() {
     _incomingCalls = Supabase.instance.client
@@ -346,6 +371,139 @@ class _WebContactsPageState extends State<_WebContactsPage> {
       const Duration(seconds: 5),
       (_) => unawaited(_pollIncomingCalls()),
     );
+  }
+
+  Future<void> _syncOfflineQueuesGlobally() async {
+    final store = _store;
+    if (!mounted || store == null || _globalQueueSyncInProgress ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        Supabase.instance.client.auth.currentUser?.id != widget.userId) return;
+    _globalQueueSyncInProgress = true;
+    try {
+      final pending = await OfflineDeliveryService().fetchPending(limit: 100);
+      final senderIds = pending
+          .map((envelope) => envelope['sender_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty && id != widget.userId)
+          .toSet();
+      for (final senderId in senderIds) {
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) break;
+        LiveChatSession? session;
+        try {
+          final allowed = await Supabase.instance.client.rpc(
+            'can_message_user',
+            params: {'target_user_id': senderId},
+          );
+          if (allowed != true) continue;
+          var peerName = 'Chatter contact';
+          try {
+            final profile = await Supabase.instance.client.rpc(
+              'get_contact_profile',
+              params: {'p_user_id': senderId},
+            );
+            if (profile is List && profile.isNotEmpty) {
+              final name = (profile.first as Map)['display_name']?.toString().trim();
+              if (name != null && name.isNotEmpty) peerName = name;
+            }
+          } catch (_) {}
+          session = await LiveChatSession.connect(
+            peerId: senderId,
+            autoSyncPending: false,
+            waitForSubscription: false,
+            onMessage: (_) async {},
+            onSignal: (_) {},
+            onStatus: (_) {},
+          );
+          await session.syncPending(
+            onMessage: (message) async {
+              final id = message['id'];
+              if (id is! String || id.isEmpty) {
+                throw const FormatException('Queued message has no message identifier.');
+              }
+              final metadata = message['metadata'] is Map
+                  ? Map<String, dynamic>.from(message['metadata'] as Map)
+                  : <String, dynamic>{};
+              if (metadata['kind'] == 'reaction') return;
+              final chats = await store.loadChats();
+              final index = chats.indexWhere((chat) => chat['peer_id'] == senderId);
+              final record = index >= 0
+                  ? Map<String, dynamic>.from(chats[index])
+                  : <String, dynamic>{
+                      'peer_id': senderId,
+                      'peer_name': peerName,
+                      'messages': <Map<String, dynamic>>[],
+                    };
+              final messages = (record['messages'] as List? ?? const [])
+                  .map((item) => Map<String, dynamic>.from(item as Map))
+                  .toList();
+              final existingIndex = messages.indexWhere((item) => item['id'] == id);
+              final visible = <String, dynamic>{
+                'id': id,
+                'text': message['text'] as String? ?? '',
+                'mine': false,
+                'sent_at': message['sent_at']?.toString() ?? DateTime.now().toUtc().toIso8601String(),
+                if (metadata['kind'] == 'reply') 'reply_to': metadata['reply_to'],
+                if (metadata['kind'] == 'reply') 'reply_preview': metadata['reply_preview'],
+                if (metadata['expires_at'] is String) 'expires_at': metadata['expires_at'],
+              };
+              if (metadata['kind'] == 'attachment') {
+                final attachmentId = metadata['attachment_id'];
+                if (attachmentId is! String || attachmentId.isEmpty) {
+                  throw const FormatException('Queued attachment is missing its identifier.');
+                }
+                final bytes = await _downloadCloudAttachmentBytes(metadata);
+                final vault = await WebAttachmentVault.open(userId: widget.userId);
+                await vault.saveBytes(id: attachmentId, bytes: bytes);
+                final name = metadata['name'] as String? ?? 'Attachment';
+                visible
+                  ..['text'] = '📎 $name'
+                  ..['attachment_name'] = name
+                  ..['attachment_mime'] = _webMimeType(name)
+                  ..['attachment_id'] = attachmentId
+                  ..['attachment_size'] = bytes.length;
+              }
+              if (existingIndex >= 0) {
+                messages[existingIndex] = visible;
+              } else {
+                messages.add(visible);
+              }
+              messages.sort((a, b) =>
+                  (DateTime.tryParse(a['sent_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0))
+                      .compareTo(DateTime.tryParse(b['sent_at']?.toString() ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0)));
+              record['peer_name'] = peerName;
+              record['preview'] = visible['text'] as String? ?? '';
+              record['messages'] = messages;
+              if (index >= 0) {
+                chats[index] = record;
+              } else {
+                chats.add(record);
+              }
+              await store.saveChats(chats);
+            },
+            onStatus: (status) => debugPrint('Web offline sync for $peerName: $status'),
+          );
+        } catch (error) {
+          debugPrint('Web offline queue recovery for $senderId failed: $error');
+        } finally {
+          await session?.close();
+        }
+      }
+    } catch (error) {
+      debugPrint('Web global offline queue discovery failed: $error');
+    } finally {
+      _globalQueueSyncInProgress = false;
+    }
+  }
+
+  String _webMimeType(String name) {
+    final extension = name.toLowerCase().split('.').last;
+    const types = <String, String>{
+      'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+      'gif': 'image/gif', 'webp': 'image/webp', 'heic': 'image/heic',
+      'mp4': 'video/mp4', 'mov': 'video/quicktime', 'webm': 'video/webm',
+      'mp3': 'audio/mpeg', 'm4a': 'audio/mp4', 'wav': 'audio/wav',
+      'pdf': 'application/pdf', 'txt': 'text/plain', 'zip': 'application/zip',
+    };
+    return types[extension] ?? 'application/octet-stream';
   }
 
   Future<void> _pollIncomingCalls() async {
@@ -423,6 +581,8 @@ class _WebContactsPageState extends State<_WebContactsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _globalQueueSyncTimer?.cancel();
     _incomingCallPollTimer?.cancel();
     unawaited(_incomingCalls?.cancel());
     super.dispose();
@@ -470,6 +630,7 @@ class _WebContactsPageState extends State<_WebContactsPage> {
       await store.saveContacts(contacts.map((p) => p['id']).whereType<String>().toList());
       if (!mounted) return;
       setState(() { _store = store; _contacts = contacts; _loading = false; });
+      unawaited(_syncOfflineQueuesGlobally());
     } catch (e) {
       if (mounted) setState(() { _error = 'Could not load contacts. Check your connection and try again. $e'; _loading = false; });
     }
