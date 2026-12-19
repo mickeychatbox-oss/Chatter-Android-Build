@@ -1,5 +1,5 @@
 name: Validate cross-platform parity branch
-# Validate web multi-route queue recovery, reaction persistence and call recovery (2026-12-20).
+# Revalidate message delivery, FCM registration, background calls and WebRTC signalling from private feature branch (2026-12-17).
 
 on:
   workflow_dispatch:
