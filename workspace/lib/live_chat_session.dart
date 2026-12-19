@@ -267,7 +267,7 @@ class LiveChatSession {
           } catch (error) {
             throw StateError('Offline delivery failed at "$stage" (envelope $envelopeId, message $clientMessageId): $error');
           }
-        }
+        },
         onError: (error, envelope) {
           onStatus('Offline message ${envelope['client_message_id'] ?? envelope['id']} remains queued: $error');
         },
