@@ -249,6 +249,7 @@ jobs:
 # Manual rebuild requested 2026-12-16: deploy current private Chatter main source.
 
 # Rebuild latest private main: 2026-12-16 release request.
+# Trigger signed release for validated private source 5f242f4f5bc65bf15120202ea53e7c00e767d599.
 # Rebuild after duplicate-send integration: 2026-12-16.
 
 # Rebuild after secure group-management integration and production migrations: 2026-12-16.
