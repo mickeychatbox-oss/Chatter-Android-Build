@@ -4149,6 +4149,16 @@ class _ConversationPageState extends State<_ConversationPage> {
                       final removedId = originalIndex < widget.chat.messageIds.length
                           ? widget.chat.messageIds.removeAt(originalIndex)
                           : LiveChatSession.newMessageId();
+                      Map<String, dynamic>? removedPendingAttachment;
+                      for (final pending in _pendingAttachments) {
+                        if (pending['_pending_message_id']?.toString() == removedId) {
+                          removedPendingAttachment = pending;
+                          break;
+                        }
+                      }
+                      if (removedPendingAttachment != null) {
+                        _pendingAttachments.remove(removedPendingAttachment);
+                      }
                       final removedDelivery = widget.chat.deliveryStatuses.remove(removedId);
                       final removedMetadata = widget.chat.messageMetadata.remove(removedId);
                       final oldPreview = widget.chat.preview;
@@ -4163,6 +4173,10 @@ class _ConversationPageState extends State<_ConversationPage> {
                           widget.chat.messages.insert(restoreIndex, removed);
                           widget.chat.messageIds.insert(restoreIndex.clamp(0, widget.chat.messageIds.length).toInt(), removedId);
                           if (removedDelivery != null) widget.chat.deliveryStatuses[removedId] = removedDelivery;
+                          if (removedPendingAttachment != null &&
+                              !_pendingAttachments.contains(removedPendingAttachment)) {
+                            _pendingAttachments.add(removedPendingAttachment);
+                          }
                           if (removedMetadata != null) widget.chat.messageMetadata[removedId] = removedMetadata;
                           widget.chat.preview = widget.chat.messages.isEmpty ? oldPreview : widget.chat.messages.last;
                           widget.onChanged();
