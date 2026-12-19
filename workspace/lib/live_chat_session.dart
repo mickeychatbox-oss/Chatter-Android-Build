@@ -67,7 +67,14 @@ class LiveChatSession {
     if (selfId == null) throw StateError('Sign in before opening a live chat.');
     if (peerId == selfId) throw ArgumentError('A chat cannot target your own account.');
 
-    final crypto = await MessageCrypto.open(client: client, peerId: peerId);
+    onStatus('Preparing account-specific encryption keys…');
+    late final MessageCrypto crypto;
+    try {
+      crypto = await MessageCrypto.open(client: client, peerId: peerId);
+    } catch (error) {
+      throw StateError('Encryption setup failed: $error');
+    }
+    onStatus('Encryption ready. Connecting to private chat…');
     final channel = client.channel(
       topicFor(selfId, peerId),
       opts: const RealtimeChannelConfig(private: true),
@@ -148,11 +155,13 @@ class LiveChatSession {
       try {
         await ready.future.timeout(
           const Duration(seconds: 15),
-          onTimeout: () => throw TimeoutException('Secure chat did not connect within 15 seconds.'),
+          onTimeout: () => throw TimeoutException('Realtime subscription timed out after 15 seconds.'),
         );
-      } catch (_) {
-        await channel.unsubscribe();
-        rethrow;
+      } catch (error) {
+        // Realtime is an acceleration layer, not the durable delivery path.
+        // Keep the encrypted session alive so the recipient can still fetch,
+        // decrypt, persist, and acknowledge queued envelopes over HTTPS.
+        onStatus('Realtime unavailable; encrypted offline delivery remains active. Details: $error');
       }
     }
     final session = LiveChatSession._(channel, crypto, peerId);
