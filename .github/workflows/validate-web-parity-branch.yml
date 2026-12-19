@@ -1,5 +1,6 @@
 name: Validate cross-platform parity branch
 # Revalidate message delivery, FCM registration, background calls and WebRTC signalling from private feature branch (2026-12-17).
+# Trigger validation for private offline-delivery diagnostics commit fd42b32e61f518e711d33e88d96b9522846bb1cf.
 
 on:
   workflow_dispatch:
