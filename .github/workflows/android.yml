@@ -244,7 +244,7 @@ jobs:
             Build number: ${{ github.run_number }}
           make_latest: true
 
-# Rebuild trigger: use the current validated private Chatter main source revision.
+# Android-only rebuild trigger: verify the latest attachment recovery source from feature/unify-web-and-native-app.
 
 # Manual rebuild requested 2026-12-16: deploy current private Chatter main source.
 
