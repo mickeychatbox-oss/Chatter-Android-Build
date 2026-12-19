@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   production-android:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_android == true
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_android == true)
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -160,9 +160,9 @@ jobs:
           retention-days: 30
 
   production-web:
-    # Website-shell changes deploy the already-built Web app artifact; no Flutter build.
+    # Compile the Web app from the same approved private source revision as Android.
     runs-on: ubuntu-22.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     concurrency:
       group: chatter-pages
       cancel-in-progress: false
@@ -172,15 +172,40 @@ jobs:
     steps:
       - name: Checkout public website shell
         uses: actions/checkout@v4
-      - name: Download existing Web app artifact
-        uses: actions/download-artifact@v4
+      - name: Fetch the same approved private source revision
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN"
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          unset AUTH
+          if [ -n "${SOURCE_SHA:-}" ]; then
+            [[ "$SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]]
+            git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          else
+            git -C source fetch --depth 1 origin refs/heads/feature/unify-web-and-native-app
+          fi
+          git -C source checkout --detach FETCH_HEAD
+          git -C source log -1 --format='Production Web source commit: %H'
+      - uses: subosito/flutter-action@v2.21.0
         with:
-          name: mickey-chatbox-final-web-release
-          path: _site/app
-          repository: mickeychatbox-oss/Chatter-Android-Build
-          run-id: ${{ inputs.web_artifact_run_id || '50453206285' }}
-          github-token: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-      - name: Prepare website shell around existing Web app
+          channel: stable
+          cache: true
+      - name: Build production Web app
+        working-directory: source
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+          flutter build web --release --base-href /Chatter-Android-Build/app/
+      - name: Stage freshly built Web app
+        run: mkdir -p _site/app && cp -a source/build/web/. _site/app/
+      - name: Prepare website shell around freshly built Web app
         shell: bash
         run: |
           set -euo pipefail
