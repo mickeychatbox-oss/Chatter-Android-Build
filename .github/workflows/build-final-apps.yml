@@ -1,5 +1,6 @@
 name: Final production app builds
 # Rebuild after chat-notice timer lifecycle fix.
+# Rebuild after attachment layout, forwarding, and durable receipt corrections.
 
 on:
   push:
