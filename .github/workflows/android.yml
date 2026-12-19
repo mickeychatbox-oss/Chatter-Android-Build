@@ -249,6 +249,7 @@ jobs:
 # Manual rebuild requested 2026-12-16: deploy current private Chatter main source.
 
 # Rebuild latest private main: 2026-12-16 release request.
+# Recovery trigger: rebuild private feature branch after Dart warning correction 2026-12-19.
 # Rebuild after duplicate-send integration: 2026-12-16.
 
 # Rebuild after secure group-management integration and production migrations: 2026-12-16.
