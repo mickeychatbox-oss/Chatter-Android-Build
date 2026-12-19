@@ -5,6 +5,7 @@ name: Final production app builds
 # Include latest Web read-receipt preference correction.
 # Verify Web attachment forwarding analyzer warnings are cleared.
 # Verify Android attachment row sizing and browser-compatible cloud attachment decryption.
+# Build source branch head 7a0146fd00d596ddd63885c5aa88f1cbc7427a15 with 10-second offline queue sync.
 
 on:
   push:
