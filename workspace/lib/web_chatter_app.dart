@@ -330,6 +330,7 @@ class _WebContactsPageState extends State<_WebContactsPage> with WidgetsBindingO
   String? _error;
   Timer? _globalQueueSyncTimer;
   bool _globalQueueSyncInProgress = false;
+  final Set<String> _activeChatPeers = {};
   StreamSubscription<List<Map<String, dynamic>>>? _incomingCalls;
   Timer? _incomingCallPollTimer;
   final Set<String> _handledIncomingCalls = {};
@@ -376,7 +377,6 @@ class _WebContactsPageState extends State<_WebContactsPage> with WidgetsBindingO
   Future<void> _syncOfflineQueuesGlobally() async {
     final store = _store;
     if (!mounted || store == null || _globalQueueSyncInProgress ||
-        ModalRoute.of(context)?.isCurrent != true ||
         Supabase.instance.client.auth.currentUser?.id != widget.userId) return;
     _globalQueueSyncInProgress = true;
     try {
@@ -386,7 +386,8 @@ class _WebContactsPageState extends State<_WebContactsPage> with WidgetsBindingO
           .where((id) => id.isNotEmpty && id != widget.userId)
           .toSet();
       for (final senderId in senderIds) {
-        if (!mounted || ModalRoute.of(context)?.isCurrent != true) break;
+        if (!mounted) break;
+        if (_activeChatPeers.contains(senderId)) continue;
         LiveChatSession? session;
         try {
           final allowed = await Supabase.instance.client.rpc(
@@ -419,10 +420,43 @@ class _WebContactsPageState extends State<_WebContactsPage> with WidgetsBindingO
               if (id is! String || id.isEmpty) {
                 throw const FormatException('Queued message has no message identifier.');
               }
+              if (_activeChatPeers.contains(senderId)) {
+                throw StateError('The conversation is open; its active chat session will recover this message.');
+              }
               final metadata = message['metadata'] is Map
                   ? Map<String, dynamic>.from(message['metadata'] as Map)
                   : <String, dynamic>{};
-              if (metadata['kind'] == 'reaction') return;
+              if (metadata['kind'] == 'reaction') {
+                final targetId = metadata['target_id'];
+                final emoji = metadata['emoji'];
+                if (targetId is! String || emoji is! String) {
+                  throw const FormatException('Queued reaction metadata is invalid.');
+                }
+                final reactionChats = await store.loadChats();
+                final reactionChatIndex = reactionChats.indexWhere((chat) => chat['peer_id'] == senderId);
+                if (reactionChatIndex < 0) {
+                  throw StateError('The reaction conversation is not stored yet.');
+                }
+                final reactionChat = Map<String, dynamic>.from(reactionChats[reactionChatIndex]);
+                final reactionMessages = (reactionChat['messages'] as List? ?? const [])
+                    .map((item) => Map<String, dynamic>.from(item as Map))
+                    .toList();
+                final targetIndex = reactionMessages.indexWhere((item) => item['id'] == targetId);
+                if (targetIndex < 0) {
+                  throw StateError('The reaction target has not been synchronized yet.');
+                }
+                final target = reactionMessages[targetIndex];
+                final reactions = (target['reactions'] as List? ?? const [])
+                    .map((item) => Map<String, dynamic>.from(item as Map))
+                    .toList();
+                reactions.removeWhere((item) => item['user_id'] == senderId);
+                if (emoji.isNotEmpty) reactions.add({'user_id': senderId, 'emoji': emoji});
+                target['reactions'] = reactions;
+                reactionChat['messages'] = reactionMessages;
+                reactionChats[reactionChatIndex] = reactionChat;
+                await store.saveChats(reactionChats);
+                return;
+              }
               final chats = await store.loadChats();
               final index = chats.indexWhere((chat) => chat['peer_id'] == senderId);
               final record = index >= 0
@@ -681,6 +715,21 @@ class _WebContactsPageState extends State<_WebContactsPage> with WidgetsBindingO
     query.dispose();
   }
 
+  Future<void> _openChat(String peerId, String peerName, WebChatStore store) async {
+    _activeChatPeers.add(peerId);
+    try {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => _WebChatPage(peerId: peerId, peerName: peerName, store: store),
+        ),
+      );
+    } finally {
+      _activeChatPeers.remove(peerId);
+      unawaited(_syncOfflineQueuesGlobally());
+    }
+  }
+
   Future<void> _openRecentChats() async {
     final store = _store;
     if (store == null) return;
@@ -706,7 +755,7 @@ class _WebContactsPageState extends State<_WebContactsPage> with WidgetsBindingO
                   subtitle: Text(chat['preview'] as String? ?? 'Open conversation', maxLines: 2, overflow: TextOverflow.ellipsis),
                   onTap: peerId == null ? null : () {
                     Navigator.pop(sheetContext);
-                    Navigator.push(context, MaterialPageRoute(builder: (_) => _WebChatPage(peerId: peerId, peerName: peerName, store: store)));
+                    unawaited(_openChat(peerId, peerName, store));
                   },
                 );
               },
@@ -754,7 +803,7 @@ class _WebContactsPageState extends State<_WebContactsPage> with WidgetsBindingO
             title: Text(name.isEmpty ? 'Chatter user' : name, softWrap: true),
             subtitle: Text(person['username'] as String? ?? '', softWrap: true),
             trailing: const Icon(Icons.chevron_right),
-            onTap: id == null || _store == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => _WebChatPage(peerId: id, peerName: name, store: _store!))),
+            onTap: id == null || _store == null ? null : () => _openChat(id, name, _store!),
           );
         },
       ))),
