@@ -232,6 +232,8 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
   bool _groupKeyRecoveryInProgress = false;
   StreamSubscription<CallEvent?>? _callKitEvents;
   StreamSubscription<List<Map<String, dynamic>>>? _incomingCallRooms;
+  Timer? _incomingCallPollTimer;
+  bool _incomingCallPollInProgress = false;
   final Set<String> _handledIncomingCallRooms = {};
   final Set<String> _openingCallRooms = {};
 
@@ -266,20 +268,60 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
     _incomingCallRooms = client.from('call_rooms')
         .stream(primaryKey: ['id'])
         .eq('direct_peer_id', selfId)
-        .listen((rows) {
-      for (final row in rows) {
-        final roomId = row['id']?.toString();
-        if (roomId == null ||
-            row['created_by'] == selfId ||
-            row['status'] != 'ringing' ||
-            !_handledIncomingCallRooms.add(roomId)) {
-          continue;
-        }
-        unawaited(_presentIncomingCall(row));
-      }
-    }, onError: (Object error) {
-      debugPrint('Incoming-call subscription error: $error');
-    });
+        .listen(
+      (rows) => _handleIncomingCallRows(rows, selfId),
+      onError: (Object error) {
+        debugPrint('Incoming-call subscription error: $error');
+      },
+    );
+    // Realtime is the fast path. Poll the durable call-room record as a
+    // recovery path when a websocket event is missed or the app resumes.
+    unawaited(_pollIncomingCallRooms());
+    _incomingCallPollTimer?.cancel();
+    _incomingCallPollTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => unawaited(_pollIncomingCallRooms()),
+    );
+  }
+
+  void _handleIncomingCallRows(
+    List<Map<String, dynamic>> rows,
+    String selfId,
+  ) {
+    if (!mounted || _availableSupabaseClient?.auth.currentUser?.id != selfId) return;
+    for (final row in rows) {
+      final roomId = row['id']?.toString();
+      if (roomId == null ||
+          row['created_by'] == selfId ||
+          row['status'] != 'ringing' ||
+          !_handledIncomingCallRooms.add(roomId)) continue;
+      unawaited(_presentIncomingCall(row));
+    }
+  }
+
+  Future<void> _pollIncomingCallRooms() async {
+    final client = _availableSupabaseClient;
+    final selfId = client?.auth.currentUser?.id;
+    if (!mounted || client == null || selfId == null ||
+        _incomingCallPollInProgress) return;
+    _incomingCallPollInProgress = true;
+    try {
+      final rows = await client
+          .from('call_rooms')
+          .select('id,created_by,direct_peer_id,media_type,status,created_at')
+          .eq('direct_peer_id', selfId)
+          .eq('status', 'ringing')
+          .order('created_at')
+          .limit(20);
+      _handleIncomingCallRows(
+        List<Map<String, dynamic>>.from(rows),
+        selfId,
+      );
+    } catch (error) {
+      debugPrint('Incoming-call recovery poll failed: $error');
+    } finally {
+      _incomingCallPollInProgress = false;
+    }
   }
 
   Future<void> _presentIncomingCall(Map<String, dynamic> call) async {
@@ -1235,6 +1277,7 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
     chatterOnMessageNotification = null;
     unawaited(_callKitEvents?.cancel());
     unawaited(_incomingCallRooms?.cancel());
+    _incomingCallPollTimer?.cancel();
     _offlineSyncTimer?.cancel();
     _search.dispose();
     _chatSearch.dispose();
