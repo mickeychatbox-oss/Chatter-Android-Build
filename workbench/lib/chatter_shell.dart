@@ -1784,21 +1784,37 @@ class _AttachmentMediaPreviewState extends State<_AttachmentMediaPreview> {
   @override
   Widget build(BuildContext context) {
     final isVideo = (widget.attachment['kind'] as String? ?? '') == 'video';
-    if (_loading) {
-      return const SizedBox(width: 240, height: 150, child: Center(child: CircularProgressIndicator()));
-    }
-    final hasPreview = kIsWeb ? _browserBytes != null : _temporaryFile != null;
+    final name = widget.attachment['name'] as String? ?? (isVideo ? 'Video' : 'Photo');
     final actionStyle = IconButton.styleFrom(backgroundColor: Colors.transparent, foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant);
     final actions = Column(mainAxisSize: MainAxisSize.min, children: [
       IconButton(tooltip: 'Share attachment', style: actionStyle, constraints: const BoxConstraints.tightFor(width: 40, height: 40), padding: EdgeInsets.zero, onPressed: widget.onOpen, icon: const Icon(Icons.share_outlined)),
       IconButton(tooltip: 'Download attachment', style: actionStyle, constraints: const BoxConstraints.tightFor(width: 40, height: 40), padding: EdgeInsets.zero, onPressed: widget.onDownload, icon: const Icon(Icons.download_outlined)),
       IconButton(tooltip: 'Forward attachment', style: actionStyle, constraints: const BoxConstraints.tightFor(width: 40, height: 40), padding: EdgeInsets.zero, onPressed: widget.onForward, icon: const Icon(Icons.forward_to_inbox_outlined)),
     ]);
+    if (_loading) {
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        actions,
+        const SizedBox(width: 8),
+        Flexible(child: ListTile(
+          leading: Icon(isVideo ? Icons.videocam_outlined : Icons.image_outlined),
+          title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: const Text('Preparing preview…'),
+          trailing: const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+          onTap: widget.onOpen,
+        )),
+      ]);
+    }
+    final hasPreview = kIsWeb ? _browserBytes != null : _temporaryFile != null;
     if (_error != null || !hasPreview) {
       return Row(mainAxisSize: MainAxisSize.min, children: [
         actions,
         const SizedBox(width: 8),
-        Flexible(child: ListTile(leading: Icon(isVideo ? Icons.videocam_outlined : Icons.image_outlined), title: Text(_error ?? 'Preview unavailable'), onTap: widget.onOpen)),
+        Flexible(child: ListTile(
+          leading: Icon(isVideo ? Icons.videocam_outlined : Icons.image_outlined),
+          title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(_error ?? 'Preview unavailable'),
+          onTap: widget.onOpen,
+        )),
       ]);
     }
     if (!isVideo) {
