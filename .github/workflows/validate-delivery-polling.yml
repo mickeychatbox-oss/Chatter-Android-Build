@@ -51,11 +51,14 @@ jobs:
           candidates = list(cache.glob("media_store_plus-*/android/build.gradle")) + list(cache.glob("media_store_plus-*/android/build.gradle.kts"))
           if len(candidates) != 1: raise SystemExit(f"Expected one media_store_plus Gradle file, found {len(candidates)}")
           path = candidates[0]
-          text = path.read_text()
-          import re
-          updated, count = re.subn(r"(?m)^(\\s*)compileSdkVersion\\s+\\S+", r"\\g<1>compileSdkVersion 37", text)
-          if count != 1: raise SystemExit(f"Expected one compileSdkVersion declaration, found {count}")
-          path.write_text(updated)
+          lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+          matches = [i for i, line in enumerate(lines) if line.strip().startswith("compileSdkVersion")]
+          if len(matches) != 1: raise SystemExit(f"Expected one compileSdkVersion declaration, found {len(matches)}")
+          index = matches[0]
+          newline = chr(10) if lines[index].endswith(chr(10)) else ""
+          indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
+          lines[index] = indent + "compileSdkVersion 37" + newline
+          path.write_text("".join(lines), encoding="utf-8")
           gradle = Path("android/app/build.gradle.kts")
           text = gradle.read_text()
           for old,new in (("compileSdk = flutter.compileSdkVersion","compileSdk = 37"),("minSdk = flutter.minSdkVersion","minSdk = 24"),("targetSdk = flutter.targetSdkVersion","targetSdk = 36")):
