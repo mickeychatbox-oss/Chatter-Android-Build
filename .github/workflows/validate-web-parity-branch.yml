@@ -1,5 +1,5 @@
 name: Validate cross-platform parity branch
-# Validate serialized inbox polling, account-key concurrency, and attachment durability at private commit 9aa1a4e34f7587c5247b14ff14c1d52a94b421a1 (2026-12-20).
+# Validate global inbox de-duplication, account-key concurrency, and attachment durability at private commit 169b4439466a772c30de869c5efe040f1c427be1 (2026-12-20).
 
 on:
   workflow_dispatch:
