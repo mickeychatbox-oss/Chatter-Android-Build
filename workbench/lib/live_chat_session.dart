@@ -34,10 +34,13 @@ class LiveChatSession {
     this._crypto,
     this._peerId,
     this._onMessage,
-    this._onStatus,
-  ) : _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-          unawaited(_pollPending());
-        });
+    this._onStatus, {
+    required bool pollPending,
+  }) : _pollTimer = pollPending
+           ? Timer.periodic(const Duration(seconds: 5), (_) {
+               unawaited(_pollPending());
+             })
+           : null;
 
   final RealtimeChannel _channel;
   final MessageCrypto _crypto;
@@ -45,7 +48,7 @@ class LiveChatSession {
   final OfflineDeliveryService _offline = OfflineDeliveryService();
   final Future<void> Function(Map<String, dynamic>) _onMessage;
   final void Function(String) _onStatus;
-  final Timer _pollTimer;
+  final Timer? _pollTimer;
   bool _closed = false;
   bool _syncInProgress = false;
   bool _syncRequested = false;
@@ -184,7 +187,10 @@ class LiveChatSession {
         onStatus('Realtime unavailable; encrypted offline delivery remains active. Details: $error');
       }
     }
-    final session = LiveChatSession._(channel, crypto, peerId, onMessage, onStatus);
+    final session = LiveChatSession._(
+      channel, crypto, peerId, onMessage, onStatus,
+      pollPending: autoSyncPending,
+    );
     try {
       final receipts = await client
           .from('message_delivery_receipts')
@@ -393,7 +399,7 @@ class LiveChatSession {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    _pollTimer.cancel();
+    _pollTimer?.cancel();
     await _channel.unsubscribe();
   }
 }
