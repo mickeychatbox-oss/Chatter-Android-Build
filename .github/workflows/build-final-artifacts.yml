@@ -82,11 +82,16 @@ jobs:
           p.write_text(s)
           gradle = Path("android/app/build.gradle.kts")
           s = gradle.read_text()
-          for old, new in (("compileSdk = flutter.compileSdkVersion", "compileSdk = 37"), ("minSdk = flutter.minSdkVersion", "minSdk = 24"), ("targetSdk = flutter.targetSdkVersion", "targetSdk = 36")):
-              if old not in s:
-                  raise SystemExit(f"Missing Android Gradle setting: {old}")
-              s = s.replace(old, new, 1)
+          # configure_android.py may already have pinned these values. Make this
+          # step idempotent and tolerate Flutter templates that use literal SDK
+          # values instead of flutter.*Version references.
+          for key, value in (("compileSdk", "37"), ("minSdk", "24"), ("targetSdk", "36")):
+              pattern = rf"(?m)^(\\s*{key}\\s*=\\s*).*$"
+              s, count = re.subn(pattern, rf"\\g<1>{value}", s)
+              if count != 1:
+                  raise SystemExit(f"Expected exactly one Kotlin {key} assignment; found {count}")
           gradle.write_text(s)
+          print("Android app SDK levels pinned: compile 37, min 24, target 36.")
           PY
 
       - name: Analyze and test
