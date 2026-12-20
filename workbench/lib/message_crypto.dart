@@ -3,6 +3,8 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'single_flight_future_cache.dart';
+
 /// A single account identity shared by every conversation session.
 class _LocalEncryptionIdentity {
   const _LocalEncryptionIdentity(this.keyPair, this.publicEncoded);
@@ -29,8 +31,8 @@ class MessageCrypto {
   // generate and register different keypairs for the same account. The
   // database then points at one public key while another live session keeps
   // encrypting with a different private key.
-  static final Map<String, Future<_LocalEncryptionIdentity>> _localIdentities =
-      <String, Future<_LocalEncryptionIdentity>>{};
+  static final SingleFlightFutureCache<String, _LocalEncryptionIdentity>
+      _localIdentities = SingleFlightFutureCache<String, _LocalEncryptionIdentity>();
 
   final String _selfId;
   final String _peerId;
@@ -50,20 +52,12 @@ class MessageCrypto {
       throw StateError('A signed-in account and a different contact are required.');
     }
 
-    final identityFuture = _localIdentities.putIfAbsent(
+    // All conversation sessions for this account await the same identity
+    // initialization, including concurrent first opens for different peers.
+    final identity = await _localIdentities.get(
       selfId,
       () => _loadLocalIdentity(selfId),
     );
-    late final _LocalEncryptionIdentity identity;
-    try {
-      identity = await identityFuture;
-    } catch (_) {
-      // A failed first load must not poison future connection attempts.
-      if (identical(_localIdentities[selfId], identityFuture)) {
-        _localIdentities.remove(selfId);
-      }
-      rethrow;
-    }
     final keyPair = identity.keyPair;
     final publicEncoded = identity.publicEncoded;
 
