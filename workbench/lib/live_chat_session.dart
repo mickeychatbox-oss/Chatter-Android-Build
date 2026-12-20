@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'message_crypto.dart';
 import 'offline_delivery_service.dart';
+import 'single_flight_future_cache.dart';
 
 Future<void> sessionReceipt(RealtimeChannel channel, String from, String to, String? messageId, String status) async {
   if (messageId == null || messageId.isEmpty) return;
