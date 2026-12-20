@@ -189,8 +189,10 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           export CMAKE_BUILD_PARALLEL_LEVEL=2
+          APP_VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          echo "Building app version $APP_VERSION (build $GITHUB_RUN_NUMBER)"
           flutter build apk --release --target-platform android-arm64 --no-shrink \
-            --build-name 0.1.0 --build-number "$GITHUB_RUN_NUMBER"
+            --build-name "$APP_VERSION" --build-number "$GITHUB_RUN_NUMBER"
 
       - name: Verify release APK package identity and target API
         working-directory: private-source
@@ -199,7 +201,8 @@ jobs:
           BADGING=$("$AAPT" dump badging build/app/outputs/flutter-apk/app-release.apk)
           APK="build/app/outputs/flutter-apk/app-release.apk"
           echo "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
-          echo "$BADGING" | grep -F "versionName='0.1.0'"
+          APP_VERSION="0.1.${GITHUB_RUN_NUMBER}"
+          echo "$BADGING" | grep -F "versionName='$APP_VERSION'"
           echo "$BADGING" | grep -F "versionCode='$GITHUB_RUN_NUMBER'"
           # Read SDK levels from the packaged manifest, rather than relying on
           # aapt's optional badging output (which can omit sdkVersion entries).
@@ -240,7 +243,7 @@ jobs:
           draft: false
           prerelease: false
           body: |
-            App version: 0.1.0
+            App version: 0.1.${{ github.run_number }}
             Build number: ${{ github.run_number }}
           make_latest: true
 
