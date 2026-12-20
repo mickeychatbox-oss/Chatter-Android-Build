@@ -19,7 +19,7 @@ jobs:
       - name: Fetch private source and overlay staged repair
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 7d5924ea390685ae54e7fd1a373abd2df8fd2bda
+          SOURCE_SHA: 9aa1a4e34f7587c5247b14ff14c1d52a94b421a1
         run: |
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
@@ -29,6 +29,7 @@ jobs:
           git -C source checkout --detach FETCH_HEAD
           cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
           cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
+          cp delivery-work/single_flight_future_cache.dart source/lib/single_flight_future_cache.dart
           echo "Validated source base: $SOURCE_SHA"
       - uses: actions/setup-java@v4
         with:
@@ -91,7 +92,7 @@ jobs:
       - name: Fetch private source and overlay staged repair
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 7d5924ea390685ae54e7fd1a373abd2df8fd2bda
+          SOURCE_SHA: 9aa1a4e34f7587c5247b14ff14c1d52a94b421a1
         run: |
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
@@ -101,6 +102,7 @@ jobs:
           git -C source checkout --detach FETCH_HEAD
           cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
           cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
+          cp delivery-work/single_flight_future_cache.dart source/lib/single_flight_future_cache.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
@@ -124,7 +126,7 @@ jobs:
       - name: Fetch private source and overlay staged repair
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 7d5924ea390685ae54e7fd1a373abd2df8fd2bda
+          SOURCE_SHA: 9aa1a4e34f7587c5247b14ff14c1d52a94b421a1
         run: |
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 | tr -d '\\n')"
@@ -134,6 +136,7 @@ jobs:
           git -C source checkout --detach FETCH_HEAD
           cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
           cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
+          cp delivery-work/single_flight_future_cache.dart source/lib/single_flight_future_cache.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
