@@ -1,0 +1,139 @@
+name: Build final Chatter APK and Web app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-final-artifacts.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatter-final-artifacts
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    steps:
+      - name: Fetch exact private Chatter source
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: 6c830e4fa10aeb49d592f0b4432a4bef11406aa9
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN"
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          unset AUTH
+          git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          git -C source checkout --detach FETCH_HEAD
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE_SHA"
+          echo "Production source commit: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate platform scaffolds if missing
+        working-directory: source
+        run: |
+          [ -d android ] || flutter create --platforms=android --org app.chatter.mobile --project-name chatter .
+          [ -d web ] || flutter create --platforms=web --project-name chatter .
+
+      - name: Configure Android Firebase and release signing
+        working-directory: source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_FIREBASE_MESSAGING: '1'
+        run: python3 tool/configure_android.py
+
+      - name: Resolve dependencies and align Android SDK
+        working-directory: source
+        run: |
+          set -euo pipefail
+          flutter pub get
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          cache = Path.home() / ".pub-cache/hosted/pub.dev"
+          candidates = list(cache.glob("media_store_plus-*/android/build.gradle")) + list(cache.glob("media_store_plus-*/android/build.gradle.kts"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected one media_store_plus Gradle file, found {len(candidates)}")
+          p = candidates[0]
+          s = p.read_text()
+          s, n = re.subn(r"(?m)^(\\s*compileSdkVersion\\s+).*$", r"\\g<1>37", s)
+          if n != 1:
+              raise SystemExit("Could not align media_store_plus compile SDK")
+          p.write_text(s)
+          gradle = Path("android/app/build.gradle.kts")
+          s = gradle.read_text()
+          for old, new in (("compileSdk = flutter.compileSdkVersion", "compileSdk = 37"), ("minSdk = flutter.minSdkVersion", "minSdk = 24"), ("targetSdk = flutter.targetSdkVersion", "targetSdk = 36")):
+              if old not in s:
+                  raise SystemExit(f"Missing Android Gradle setting: {old}")
+              s = s.replace(old, new, 1)
+          gradle.write_text(s)
+          PY
+
+      - name: Analyze and test
+        working-directory: source
+        run: |
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+
+      - name: Build signed production APK
+        working-directory: source
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build apk --release --target-platform android-arm64 --no-shrink
+
+      - name: Verify APK signing certificate and package
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n1)"
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/cert.txt
+          ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/cert.txt | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED=b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094
+          test "$ACTUAL" = "$EXPECTED"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='app.chatter.mobile.chatter'"
+
+      - name: Build production Web app
+        working-directory: source
+        run: flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+
+      - name: Upload signed release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatter-final-release-apk
+          path: source/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload production Web app
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatter-final-web-app
+          path: source/build/web/
+          if-no-files-found: error
+          retention-days: 30
