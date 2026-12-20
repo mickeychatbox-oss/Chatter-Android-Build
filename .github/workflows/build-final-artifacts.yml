@@ -76,7 +76,7 @@ jobs:
               raise SystemExit(f"Expected one media_store_plus Gradle file, found {len(candidates)}")
           p = candidates[0]
           s = p.read_text()
-          s, n = re.subn(r"(?m)^(\\s*compileSdkVersion\\s+).*$", r"\\g<1>37", s)
+          s, n = re.subn(r"(?m)^(\s*compileSdkVersion\s+).*$", r"\g<1>37", s)
           if n != 1:
               raise SystemExit("Could not align media_store_plus compile SDK")
           p.write_text(s)
