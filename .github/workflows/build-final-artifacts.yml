@@ -86,8 +86,8 @@ jobs:
           # step idempotent and tolerate Flutter templates that use literal SDK
           # values instead of flutter.*Version references.
           for key, value in (("compileSdk", "37"), ("minSdk", "24"), ("targetSdk", "36")):
-              pattern = rf"(?m)^(\\s*{key}\\s*=\\s*).*$"
-              s, count = re.subn(pattern, rf"\\g<1>{value}", s)
+              pattern = rf"(?m)^(\s*{key}\s*=\s*).*$"
+              s, count = re.subn(pattern, rf"\g<1>{value}", s)
               if count != 1:
                   raise SystemExit(f"Expected exactly one Kotlin {key} assignment; found {count}")
           gradle.write_text(s)
