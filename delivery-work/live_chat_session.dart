@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'message_crypto.dart';
 import 'offline_delivery_service.dart';
+import 'single_flight_future_cache.dart';
 
 Future<void> sessionReceipt(RealtimeChannel channel, String from, String to, String? messageId, String status) async {
   if (messageId == null || messageId.isEmpty) return;
@@ -29,6 +30,10 @@ Future<void> sessionReceipt(RealtimeChannel channel, String from, String to, Str
 /// Realtime provides immediate delivery; encrypted envelopes are also queued
 /// server-side so recipients can retrieve them when they reconnect.
 class LiveChatSession {
+  // Realtime delivery and durable inbox polling can surface the same envelope
+  // concurrently. Serialize the local persistence callback by message ID.
+  static final SingleFlightFutureCache<String, void> _messageProcessing =
+      SingleFlightFutureCache<String, void>();
   LiveChatSession._(
     this._channel,
     this._crypto,
@@ -119,7 +124,15 @@ class LiveChatSession {
             }
             return;
           }
-          await onMessage(message);
+          final messageId = message['id']?.toString();
+          if (messageId == null || messageId.isEmpty) {
+            await onMessage(message);
+          } else {
+            await _messageProcessing.run(
+              '$selfId:$peerId:$messageId',
+              () => onMessage(message),
+            );
+          }
           if ((message['metadata'] as Map?)?['kind'] != 'reaction') {
             try {
               // Receipt means the recipient device has received and saved the message.
@@ -286,7 +299,10 @@ class LiveChatSession {
             stage = 'check message expiry';
             if (_metadataExpired(metadata)) return;
             stage = 'save message to local conversation';
-            await onMessage(message);
+            await _messageProcessing.run(
+              '${selfId ?? 'unknown'}:$_peerId:$clientMessageId',
+              () => onMessage(message),
+            );
             if ((message['metadata'] as Map?)?['kind'] != 'reaction') {
               try {
                 // A receipt is independent of message persistence. Never undo a
