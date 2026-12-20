@@ -19,7 +19,7 @@ jobs:
       - name: Fetch private source and overlay staged repair
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 5d77b2cb639f4cadebb0c812fb79ce656019ecfe1
+
         run: |
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
@@ -31,7 +31,6 @@ jobs:
           cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
           cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
           cp delivery-work/single_flight_future_cache.dart source/lib/single_flight_future_cache.dart
-          echo "Validated source base: $SOURCE_SHA"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -93,7 +92,7 @@ jobs:
       - name: Fetch private source and overlay staged repair
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 5d77b2cb639f4cadebb0c812fb79ce656019ecfe1
+
         run: |
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
@@ -128,7 +127,7 @@ jobs:
       - name: Fetch private source and overlay staged repair
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 5d77b2cb639f4cadebb0c812fb79ce656019ecfe1
+
         run: |
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 | tr -d '\\n')"
