@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'single_flight_future_cache.dart';
+
 /// Client API for the temporary offline queue.
 ///
 /// IMPORTANT: [ciphertext] must be produced by the app's reviewed end-to-end
@@ -10,6 +12,12 @@ class OfflineDeliveryService {
       : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
+
+  // A live conversation session and the shell's background inbox sync can
+  // target the same recipient/sender pair. Share the in-flight operation so
+  // the same envelope is never persisted twice by two session instances.
+  static final SingleFlightFutureCache<String, int> _deliveryRuns =
+      SingleFlightFutureCache<String, int>();
 
   String get _userId {
     final id = _client.auth.currentUser?.id;
@@ -73,15 +81,15 @@ class OfflineDeliveryService {
       throw ArgumentError.value(limit, 'limit', 'must be between 1 and 100');
     }
     final userId = _userId;
-    // Expiry is enforced in the SELECT below and by database cleanup. Inbox
-    // reads must not depend on a separate purge RPC succeeding first.
-    final query = _client
+    // Expiry is enforced in the SELECT below and by database cleanup. Do not
+    // make inbox reads depend on a separate purge RPC succeeding first.
+    var query = _client
         .from('message_envelopes')
         .select(
           'id,sender_id,client_message_id,ciphertext,nonce,protocol_version,created_at,expires_at',
         )
         .eq('recipient_id', userId);
-    if (senderId != null) query.eq('sender_id', senderId);
+    if (senderId != null) query = query.eq('sender_id', senderId);
     final rows = await query
         .gt('expires_at', DateTime.now().toUtc().toIso8601String())
         .order('created_at')
@@ -107,6 +115,26 @@ class OfflineDeliveryService {
     int limit = 100,
     String? senderId,
     void Function(Object error, Map<String, dynamic> envelope)? onError,
+  }) {
+    final recipientId = _userId;
+    final lockKey = '$recipientId:${senderId ?? '*'}';
+    return _deliveryRuns.run(
+      lockKey,
+      () => _deliverPendingUnlocked(
+        decryptAndPersistLocally: decryptAndPersistLocally,
+        limit: limit,
+        senderId: senderId,
+        onError: onError,
+      ),
+    );
+  }
+
+  Future<int> _deliverPendingUnlocked({
+    required Future<void> Function(Map<String, dynamic> envelope)
+        decryptAndPersistLocally,
+    required int limit,
+    required String? senderId,
+    required void Function(Object error, Map<String, dynamic> envelope)? onError,
   }) async {
     final pending = await fetchPending(limit: limit, senderId: senderId);
     var delivered = 0;
