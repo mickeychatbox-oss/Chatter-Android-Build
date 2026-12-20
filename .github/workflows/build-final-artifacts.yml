@@ -21,7 +21,7 @@ jobs:
       - name: Fetch exact private Chatter source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: 6a85afaad890fea0177028b7e5554bdd503d8bd3
+          SOURCE_SHA: 9040ffbbbcef903f50d6abc62511fbc78c854638
         shell: bash
         run: |
           set -euo pipefail
