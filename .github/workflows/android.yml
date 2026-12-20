@@ -9,7 +9,7 @@ on:
         description: 'Exact validated private Chatter commit SHA to build (40-character SHA-1)'
         required: true
         type: string
-  # Controlled recovery trigger: workflow edits rebuild the latest private source.
+  # Release validated private Chatter source 0d6a6130f7359299ef88cdb9eb3380afed279bee after run 42 checks.
   # Keep this comment so a safe workflow-only push can trigger recovery.
   push:
     branches: [main]
