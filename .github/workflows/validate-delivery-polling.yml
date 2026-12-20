@@ -144,3 +144,5 @@ jobs:
           flutter analyze --no-fatal-infos
           flutter test
           flutter build ios --no-codesign --release -t lib/main.dart
+
+# Trigger secure identity registration and send-flow validation after private source commits 6eb6cd748097f3da8c177bb46449ba842ab75bd3.
