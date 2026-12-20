@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/validate-delivery-polling.yml'
 
+# Trigger a fresh cross-platform validation for durable delivery receipts.
 permissions:
   contents: read
 
