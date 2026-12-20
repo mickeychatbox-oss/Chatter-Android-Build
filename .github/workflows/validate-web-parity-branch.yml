@@ -1,5 +1,5 @@
 name: Validate cross-platform parity branch
-# Validate message-level delivery de-duplication, inbox polling, and attachment durability at private commit 3dd62471190822b651b931ed8669d67614f2f1fe (2026-12-20).
+# Validate constructor-safe inbox polling, message-level de-duplication, and attachment durability at private commit 409fe32eed8882bb06079e654a1dce12d84b2644 (2026-12-20).
 
 on:
   workflow_dispatch:
