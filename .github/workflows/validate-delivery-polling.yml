@@ -24,9 +24,11 @@ jobs:
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
           git -C source fetch --depth 1 origin "$SOURCE_SHA"
           git -C source checkout --detach FETCH_HEAD
           cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
+          cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
           echo "Validated source base: $SOURCE_SHA"
       - uses: actions/setup-java@v4
         with:
@@ -91,9 +93,11 @@ jobs:
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
           git -C source fetch --depth 1 origin "$SOURCE_SHA"
           git -C source checkout --detach FETCH_HEAD
           cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
+          cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
@@ -122,9 +126,11 @@ jobs:
           set -euo pipefail
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 | tr -d '\\n')"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
           git -C source fetch --depth 1 origin "$SOURCE_SHA"
           git -C source checkout --detach FETCH_HEAD
           cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
+          cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
