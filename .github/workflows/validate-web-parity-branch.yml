@@ -1,5 +1,5 @@
 name: Validate cross-platform parity branch
-# Revalidate corrected Android-to-Android delivery path at private commit ecd004ba0a3fca47ac96290f80847b2c3c205d69 (2026-12-20).
+# Validate durable attachment-before-connect repair at private commit 48ececcd03a1441ec4645cc5dc9547cfb871ac99 (2026-12-20).
 
 on:
   workflow_dispatch:
