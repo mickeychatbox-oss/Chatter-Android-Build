@@ -35,9 +35,11 @@ class LiveChatSession {
     this._peerId,
     this._onMessage,
     this._onStatus,
-  ) : _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-          unawaited(_pollPending());
-        });
+  ) {
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      unawaited(_pollPending());
+    });
+  }
 
   final RealtimeChannel _channel;
   final MessageCrypto _crypto;
@@ -45,7 +47,7 @@ class LiveChatSession {
   final OfflineDeliveryService _offline = OfflineDeliveryService();
   final Future<void> Function(Map<String, dynamic>) _onMessage;
   final void Function(String) _onStatus;
-  final Timer _pollTimer;
+  late final Timer _pollTimer;
   bool _closed = false;
   bool _syncInProgress = false;
   bool _syncRequested = false;
