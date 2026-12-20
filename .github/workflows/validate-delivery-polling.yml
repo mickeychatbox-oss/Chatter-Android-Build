@@ -1,0 +1,141 @@
+name: Validate recipient inbox polling repair
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'delivery-work/live_chat_session.dart'
+      - '.github/workflows/validate-delivery-polling.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch private source and overlay staged repair
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: 7d5924ea390685ae54e7fd1a373abd2df8fd2bda
+        run: |
+          set -euo pipefail
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          git -C source checkout --detach FETCH_HEAD
+          cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
+          echo "Validated source base: $SOURCE_SHA"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android scaffold if missing
+        working-directory: source
+        run: if [ ! -d android ]; then flutter create --platforms=android --org app.chatter.mobile --project-name chatter .; fi
+      - name: Align media_store_plus compile SDK
+        working-directory: source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          cache = Path.home() / ".pub-cache/hosted/pub.dev"
+          candidates = list(cache.glob("media_store_plus-*/android/build.gradle")) + list(cache.glob("media_store_plus-*/android/build.gradle.kts"))
+          if len(candidates) != 1: raise SystemExit(f"Expected one media_store_plus Gradle file, found {len(candidates)}")
+          path = candidates[0]
+          text = path.read_text()
+          import re
+          updated, count = re.subn(r"(?m)^(\\s*)compileSdkVersion\\s+\\S+", r"\\g<1>compileSdkVersion 37", text)
+          if count != 1: raise SystemExit(f"Expected one compileSdkVersion declaration, found {count}")
+          path.write_text(updated)
+          gradle = Path("android/app/build.gradle.kts")
+          text = gradle.read_text()
+          for old,new in (("compileSdk = flutter.compileSdkVersion","compileSdk = 37"),("minSdk = flutter.minSdkVersion","minSdk = 24"),("targetSdk = flutter.targetSdkVersion","targetSdk = 36")):
+              if old in text: text = text.replace(old,new,1)
+          gradle.write_text(text)
+          PY
+      - name: Resolve dependencies
+        working-directory: source
+        run: flutter pub get
+      - name: Analyze and test
+        working-directory: source
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+      - name: Build Android debug APK
+        working-directory: source
+        run: flutter build apk --debug --target-platform android-arm64 --no-shrink
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chatter-recipient-polling-debug-apk
+          path: source/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  validate-web:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch private source and overlay staged repair
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: 7d5924ea390685ae54e7fd1a373abd2df8fd2bda
+        run: |
+          set -euo pipefail
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          git -C source checkout --detach FETCH_HEAD
+          cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
+      - uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+      - name: Generate web scaffold if missing
+        working-directory: source
+        run: if [ ! -d web ]; then flutter create --platforms=web --project-name chatter .; fi
+      - name: Resolve dependencies, analyze, test and build web
+        working-directory: source
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+
+  validate-ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch private source and overlay staged repair
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          SOURCE_SHA: 7d5924ea390685ae54e7fd1a373abd2df8fd2bda
+        run: |
+          set -euo pipefail
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 | tr -d '\\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source fetch --depth 1 origin "$SOURCE_SHA"
+          git -C source checkout --detach FETCH_HEAD
+          cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
+      - uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+      - name: Generate iOS scaffold if missing
+        working-directory: source
+        run: if [ ! -d ios ]; then flutter create --platforms=ios --org app.chatter.mobile --project-name chatter .; fi
+      - name: Resolve dependencies, analyze, test and build iOS
+        working-directory: source
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+          flutter build ios --no-codesign --release -t lib/main.dart
