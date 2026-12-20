@@ -1,5 +1,5 @@
 name: Validate cross-platform parity branch
-# Validate durable attachment-before-connect repair at private commit 48ececcd03a1441ec4645cc5dc9547cfb871ac99 (2026-12-20).
+# Validate durable attachment and media-preview persistence repair at private commit f8eba9c093e24062f7c3244f6776e02e2179c63c (2026-12-20).
 
 on:
   workflow_dispatch:
