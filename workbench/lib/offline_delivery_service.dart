@@ -83,13 +83,13 @@ class OfflineDeliveryService {
     final userId = _userId;
     // Expiry is enforced in the SELECT below and by database cleanup. Do not
     // make inbox reads depend on a separate purge RPC succeeding first.
-    final query = _client
+    var query = _client
         .from('message_envelopes')
         .select(
           'id,sender_id,client_message_id,ciphertext,nonce,protocol_version,created_at,expires_at',
         )
         .eq('recipient_id', userId);
-    if (senderId != null) query.eq('sender_id', senderId);
+    if (senderId != null) query = query.eq('sender_id', senderId);
     final rows = await query
         .gt('expires_at', DateTime.now().toUtc().toIso8601String())
         .order('created_at')
