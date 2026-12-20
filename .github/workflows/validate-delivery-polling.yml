@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - 'delivery-work/live_chat_session.dart'
       - '.github/workflows/validate-delivery-polling.yml'
 
 permissions:
@@ -16,7 +15,7 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch private source and overlay staged repair
+      - name: Fetch private source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
 
@@ -28,9 +27,6 @@ jobs:
           git -C source fetch --depth 1 origin refs/heads/feature/unify-web-and-native-app
           git -C source checkout --detach FETCH_HEAD
           git -C source log -1 --format='Validated private source: %H'
-          cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
-          cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
-          cp delivery-work/single_flight_future_cache.dart source/lib/single_flight_future_cache.dart
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -89,7 +85,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch private source and overlay staged repair
+      - name: Fetch private source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
 
@@ -101,9 +97,6 @@ jobs:
           git -C source fetch --depth 1 origin refs/heads/feature/unify-web-and-native-app
           git -C source checkout --detach FETCH_HEAD
           git -C source log -1 --format='Validated private source: %H'
-          cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
-          cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
-          cp delivery-work/single_flight_future_cache.dart source/lib/single_flight_future_cache.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
@@ -124,7 +117,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch private source and overlay staged repair
+      - name: Fetch private source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
 
@@ -136,9 +129,6 @@ jobs:
           git -C source fetch --depth 1 origin refs/heads/feature/unify-web-and-native-app
           git -C source checkout --detach FETCH_HEAD
           git -C source log -1 --format='Validated private source: %H'
-          cp delivery-work/live_chat_session.dart source/lib/live_chat_session.dart
-          cp delivery-work/offline_delivery_service.dart source/lib/offline_delivery_service.dart
-          cp delivery-work/single_flight_future_cache.dart source/lib/single_flight_future_cache.dart
       - uses: subosito/flutter-action@v2.21.0
         with:
           channel: stable
