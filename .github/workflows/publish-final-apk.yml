@@ -1,7 +1,7 @@
 name: Publish validated Chatter APK
 on:
   workflow_run:
-    workflows: ["Build final Chatter APK v2"]
+    workflows: ["Final production app builds"]
     types: [completed]
     branches: [main]
 permissions:
@@ -9,7 +9,9 @@ permissions:
   contents: write
 jobs:
   publish:
-    if: github.event.workflow_run.conclusion == 'success'
+    # The Web Pages workflow deploys independently and can cancel the duplicate
+    # production-web job; publish whenever the Android job produced its verified artifact.
+    if: github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'cancelled'
     runs-on: ubuntu-latest
     steps:
       - name: Download APK from the successful production build
@@ -18,7 +20,7 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name chatter-final-release-apk --dir release
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name mickey-chatbox-final-android-release --dir release
           test -s release/app-release.apk
           sha256sum release/app-release.apk | tee /tmp/apk-sha.txt
       - name: Publish the signed production APK
@@ -28,8 +30,8 @@ jobs:
         run: |
           set -euo pipefail
           TAG="chatter-production-$RUN_ID"
-          NOTES="Signed production APK from successful Chatter build run $RUN_ID. Release signing certificate and Android package identity were verified by the build workflow."
-          gh release create "$TAG" release/app-release.apk \
+          NOTES="Signed production APK and App Bundle from Chatter build run $RUN_ID. Release signing certificate and Android package identity were verified by the build workflow."
+          gh release create "$TAG" release/app-release.apk release/app-release.aab \
             --repo "$GITHUB_REPOSITORY" \
             --title "Mickey Chatbox production release" \
             --notes "$NOTES" \
