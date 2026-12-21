@@ -128,7 +128,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk ../release-bundle/app-release.apk
           cp ../source-sha.txt ../release-bundle/source-sha.txt
           cp ../source-branch.txt ../release-bundle/source-branch.txt
-          sha256sum ../release-bundle/app-release.apk > ../release-bundle/SHA256SUMS.txt
+          (cd ../release-bundle && sha256sum app-release.apk > SHA256SUMS.txt)
 
       - name: Upload verified production artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
