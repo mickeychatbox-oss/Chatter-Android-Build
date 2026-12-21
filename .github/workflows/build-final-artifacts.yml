@@ -1,0 +1,121 @@
+name: Build final Chatter APK v2
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact private Chatter commit SHA
+        required: true
+        type: string
+  repository_dispatch:
+    types: [private_source_updated]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chatter-final-android-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'main')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Validate and fetch exact private source revision
+        env:
+          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          INPUT_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha || '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CHATTER_PRIVATE_REPO_TOKEN"
+          [[ "$INPUT_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::A valid exact private source SHA is required."; exit 1; }
+          AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
+          git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          unset AUTH
+          git -C source fetch --depth 1 origin "$INPUT_SHA"
+          git -C source checkout --detach FETCH_HEAD
+          ACTUAL="$(git -C source rev-parse HEAD)"
+          test "$ACTUAL" = "$INPUT_SHA"
+          echo "$ACTUAL" > source-sha.txt
+          echo "Private source revision: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+        with:
+          path: build-meta
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2.21.0
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform scaffold if missing
+        working-directory: source
+        run: |
+          if [ ! -d android ]; then flutter create --platforms=android --org app.chatter.mobile --project-name chatter .; fi
+
+      - name: Configure Firebase and production signing
+        working-directory: source
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_FIREBASE_MESSAGING: '1'
+        run: python3 tool/configure_android.py
+
+      - name: Resolve dependencies and run checks
+        working-directory: source
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+
+      - name: Build signed production APK
+        working-directory: source
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build apk --release --target-platform android-arm64 --no-shrink
+
+      - name: Verify production APK identity and signature
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n1)"
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/cert.txt
+          ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/cert.txt | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED=b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094
+          test "$ACTUAL" = "$EXPECTED"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='app.chatter.mobile.chatter'"
+
+      - name: Assemble source manifest and release bundle
+        working-directory: source
+        run: |
+          mkdir -p ../release-bundle
+          cp build/app/outputs/flutter-apk/app-release.apk ../release-bundle/app-release.apk
+          cp ../source-sha.txt ../release-bundle/source-sha.txt
+          sha256sum ../release-bundle/app-release.apk > ../release-bundle/SHA256SUMS.txt
+
+      - name: Upload verified production artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chatter-final-release-bundle
+          path: release-bundle/
+          if-no-files-found: error
+          retention-days: 30
