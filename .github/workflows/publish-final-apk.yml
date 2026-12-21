@@ -47,7 +47,7 @@ jobs:
             exit 1
           }
           echo "source_sha=$BUILT" >> "$GITHUB_OUTPUT"
-          sha256sum --check release/SHA256SUMS.txt
+          (cd release && sha256sum --check SHA256SUMS.txt)
 
       - name: Publish signed production APK independently
         env:
