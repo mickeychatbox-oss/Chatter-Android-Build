@@ -8,11 +8,6 @@ name: Final production app builds
 # Deploy restored Web attachment persistence, encrypted cloud uploads, and persistent photo/video previews.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/build-final-apps.yml'
-      - '.build-trigger'
   workflow_dispatch:
     inputs:
       source_sha:
