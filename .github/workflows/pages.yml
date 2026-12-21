@@ -182,7 +182,7 @@ jobs:
               }
               const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
               instructions.textContent = ios
-                ? 'In Safari, tap Share, scroll down, then choose “Add to Home Screen”.'
+                ? 'Open your browser’s Share or More menu and choose “Add to Home Screen”. If that option is unavailable, open the page in Safari and use Share → Add to Home Screen.'
                 : 'Open your browser menu (⋮) and choose “Add to Home Screen” or “Install app”. The exact label depends on your browser.';
               help.classList.add('open');
             });
