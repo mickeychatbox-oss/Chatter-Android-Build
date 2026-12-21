@@ -32,3 +32,5 @@
 /* Dedicated web-app navigation; keep the public homepage focused on product information. */
 .site-header nav .nav-chat{padding:10px 17px;border-radius:12px;background:linear-gradient(110deg,#657cff,#8a70ed);color:#fff;font-weight:800;box-shadow:0 8px 24px #667cff35}
 @media(max-width:560px){.site-header nav .nav-chat{display:inline-flex;padding:8px 10px;font-size:.68rem}.site-header nav a:nth-child(2){display:inline-flex}}
+
+/* Redeploy current private Chatter source after inbox pagination and attachment preview fallback. */
