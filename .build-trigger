@@ -1,5 +1,5 @@
 Build the new device-scoped durable message transport v2 for production Android APK and web app.
 Source branch: feature/unify-web-and-native-app
-Source commit: 893ca0cf97a2d16d8f285bb4ce890d0252faf84c
+Source commit: 6813a628451c1c032d01237eb1711679fd17adc8
 Supabase migrations: 20261221131321_message_transport_v2_foundation, 20261221132232_allow_idempotent_chat_attachment_replace
-Build attempt: web-client-integration-2
+Build attempt: android-web-v2-integration-3
