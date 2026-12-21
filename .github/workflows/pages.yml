@@ -348,3 +348,5 @@ jobs:
 # Redeploy the web app after Android and web v2 transport integration.
 
 # Redeploy after Android shell transport wiring correction.
+
+# Deploy the web client with lazy transport initialization.
