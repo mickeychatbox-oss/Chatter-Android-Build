@@ -92,6 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter pub get
+          python3 tool/patch_android_plugin_sdks.py
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
 
