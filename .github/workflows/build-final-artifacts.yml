@@ -1,4 +1,4 @@
-name: Build final Chatter APK
+name: Build final Chatter APK v2
 
 on:
   workflow_dispatch:
