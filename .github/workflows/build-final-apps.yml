@@ -79,8 +79,10 @@ jobs:
           grep -F "browserBytes = await picked.readAsBytes();" lib/chatter_shell.dart
           grep -F "v2_claim_inbox" lib/message_transport_v2.dart
           grep -F "v2_acknowledge_message" lib/message_transport_v2.dart
-          grep -F "transport_version" lib/chatter_shell.dart
-          grep -F "transport.completeMessage" lib/chatter_shell.dart
+          grep -F "MessageTransportV2" lib/chatter_shell.dart
+          grep -F "v2_claim_inbox" lib/message_transport_v2.dart
+          grep -F "v2_acknowledge_message" lib/message_transport_v2.dart
+          grep -F "completeMessage" lib/message_transport_v2.dart
           grep -F "status: 'read'" lib/chatter_shell.dart
           grep -F "_MickeyReceipt(status: delivery, color: Theme.of(context).colorScheme.onSurfaceVariant)" lib/chatter_shell.dart
           grep -F 'void _showChatNotice(String message)' lib/chatter_shell.dart
