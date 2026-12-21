@@ -39,6 +39,7 @@ jobs:
       - name: Archive verified APK in private repository release assets
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
         run: |
           set -euo pipefail
           test -n "$CHATTER_PRIVATE_REPO_TOKEN" || { echo "::error::CHATTER_PRIVATE_REPO_TOKEN is required."; exit 1; }
