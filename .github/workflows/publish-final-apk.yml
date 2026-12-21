@@ -1,0 +1,68 @@
+name: Publish verified Chatter production APK
+
+on:
+  workflow_run:
+    workflows: ["Build final Chatter APK v2"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: chatter-production-apk-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout public release metadata
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download artifact from the exact successful build run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name chatter-final-release-bundle --dir release
+          test -s release/app-release.apk
+          test -s release/source-sha.txt
+          test -s release/SHA256SUMS.txt
+
+      - name: Reject stale or mismatched source builds
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED="$(tr -d '[:space:]' < .build-trigger)"
+          BUILT="$(tr -d '[:space:]' < release/source-sha.txt)"
+          [[ "$EXPECTED" =~ ^[0-9a-fA-F]{40}$ ]]
+          test "$BUILT" = "$EXPECTED" || {
+            echo "::notice::Build source $BUILT is not the currently approved source $EXPECTED. Release skipped."
+            exit 1
+          }
+          echo "source_sha=$BUILT" >> "$GITHUB_OUTPUT"
+          sha256sum --check release/SHA256SUMS.txt
+
+      - name: Publish signed production APK independently
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          TAG="chatter-production-$SOURCE_SHA"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/app-release.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" release/app-release.apk release/SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Mickey Chatbox production APK" \
+              --notes "Signed production APK. Private source revision: $SOURCE_SHA. Build run: $RUN_ID." \
+              --latest
+          fi
