@@ -4,9 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: 'Exact validated private Chatter commit SHA to deploy (40-character SHA-1)'
-        required: true
+        description: 'Exact validated private Chatter commit SHA (optional when triggered by .build-trigger)'
+        required: false
         type: string
+  push:
+    branches: [main]
+    paths: [.build-trigger]
   repository_dispatch:
     types: [private_source_updated]
 
@@ -21,7 +24,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'main')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'rebuild/durable-message-transport')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -33,7 +36,8 @@ jobs:
       - name: Fetch iPhone and iPad application source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha || '' }}
+          INPUT_SOURCE_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha || '' }}
+          SOURCE_BRANCH: rebuild/durable-message-transport
         shell: bash
         run: |
           set -euo pipefail
@@ -46,22 +50,27 @@ jobs:
             clone https://github.com/mickeychatbox-oss/Chatter.git private-source
           git -C private-source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
           unset AUTH
+          SOURCE_SHA="$INPUT_SOURCE_SHA"
+          if [ -z "$SOURCE_SHA" ]; then
+            SOURCE_SHA="$(tr -d '[:space:]' < .build-trigger)"
+          fi
           [[ "$SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::source_sha must be an exact 40-character commit SHA."; exit 1; }
-          git -C private-source fetch --no-tags origin main
-          git -C private-source fetch --no-tags origin "$SOURCE_SHA"
-          git -C private-source merge-base --is-ancestor "$SOURCE_SHA" origin/main || {
-            echo "::error::Requested source commit is not reachable from private main."
-            exit 1
-          }
-          if [ "${GITHUB_EVENT_NAME}" = "repository_dispatch" ]; then
-            APPROVED="$(tr -d '[:space:]' < .build-trigger)"
+          APPROVED="$(tr -d '[:space:]' < .build-trigger)"
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] || [ "${GITHUB_EVENT_NAME}" = "repository_dispatch" ]; then
             test "$SOURCE_SHA" = "$APPROVED" || {
-              echo "::error::Dispatch SHA does not match the approved public build trigger."
+              echo "::error::Deployment SHA does not match the approved public build trigger."
               exit 1
             }
           fi
+          git -C private-source fetch --no-tags origin "$SOURCE_BRANCH"
+          git -C private-source fetch --no-tags origin "$SOURCE_SHA"
+          git -C private-source merge-base --is-ancestor "$SOURCE_SHA" "origin/$SOURCE_BRANCH" || {
+            echo "::error::Requested source commit is not reachable from private $SOURCE_BRANCH."
+            exit 1
+          }
           git -C private-source checkout --detach "$SOURCE_SHA"
           test "$(git -C private-source rev-parse HEAD)" = "$SOURCE_SHA"
+          echo "Private source branch: $SOURCE_BRANCH" >> "$GITHUB_STEP_SUMMARY"
           echo "Private source commit: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Flutter
