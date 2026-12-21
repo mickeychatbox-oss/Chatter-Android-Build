@@ -2,10 +2,6 @@ name: Build final Chatter APK v2
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.build-trigger'
 
 permissions:
   contents: read
