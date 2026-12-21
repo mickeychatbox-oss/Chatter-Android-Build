@@ -4,9 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact private Chatter commit SHA
-        required: true
+        description: Exact private Chatter commit SHA (optional when triggered by .build-trigger)
+        required: false
         type: string
+  push:
+    branches: [main]
+    paths: [.build-trigger]
   repository_dispatch:
     types: [private_source_updated]
 
@@ -19,38 +22,44 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'main')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'rebuild/durable-message-transport')
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
-      - name: Validate and fetch exact private source revision
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: build-meta
+
+      - name: Validate and fetch exact private rebuild revision
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
           INPUT_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha || '' }}
+          SOURCE_BRANCH: rebuild/durable-message-transport
         shell: bash
         run: |
           set -euo pipefail
           test -n "$CHATTER_PRIVATE_REPO_TOKEN"
+          if [ -z "$INPUT_SHA" ]; then
+            INPUT_SHA="$(tr -d '[:space:]' < build-meta/.build-trigger)"
+          fi
           [[ "$INPUT_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::A valid exact private source SHA is required."; exit 1; }
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" clone https://github.com/mickeychatbox-oss/Chatter.git source
           git -C source config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
           unset AUTH
-          git -C source fetch --no-tags origin main
+          git -C source fetch --no-tags origin "$SOURCE_BRANCH"
           git -C source fetch --no-tags origin "$INPUT_SHA"
-          git -C source merge-base --is-ancestor "$INPUT_SHA" origin/main || {
-            echo "::error::Requested source commit is not reachable from private main."
+          git -C source merge-base --is-ancestor "$INPUT_SHA" "origin/$SOURCE_BRANCH" || {
+            echo "::error::Requested source commit is not reachable from private $SOURCE_BRANCH."
             exit 1
           }
           git -C source checkout --detach "$INPUT_SHA"
           ACTUAL="$(git -C source rev-parse HEAD)"
           test "$ACTUAL" = "$INPUT_SHA"
           echo "$ACTUAL" > source-sha.txt
+          echo "$SOURCE_BRANCH" > source-branch.txt
+          echo "Private source branch: $SOURCE_BRANCH" >> "$GITHUB_STEP_SUMMARY"
           echo "Private source revision: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          path: build-meta
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
@@ -107,7 +116,9 @@ jobs:
           ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/cert.txt | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           EXPECTED=b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094
           test "$ACTUAL" = "$EXPECTED"
-          "$AAPT" dump badging "$APK" | grep -F "package: name='app.chatter.mobile.chatter'"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\\n' "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
+          printf '%s\\n' "$BADGING" | grep -F "versionCode='2' versionName='0.2.0'"
 
       - name: Assemble source manifest and release bundle
         working-directory: source
@@ -115,6 +126,7 @@ jobs:
           mkdir -p ../release-bundle
           cp build/app/outputs/flutter-apk/app-release.apk ../release-bundle/app-release.apk
           cp ../source-sha.txt ../release-bundle/source-sha.txt
+          cp ../source-branch.txt ../release-bundle/source-branch.txt
           sha256sum ../release-bundle/app-release.apk > ../release-bundle/SHA256SUMS.txt
 
       - name: Upload verified production artifact
