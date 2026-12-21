@@ -1,10 +1,11 @@
 name: Build final Chatter APK and Web app
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/build-final-artifacts.yml'
+      - '.build-trigger'
 
 permissions:
   contents: read
@@ -37,77 +38,6 @@ jobs:
           echo "SOURCE_SHA=$SOURCE_SHA" >> "$GITHUB_ENV"
           echo "Production source branch: $SOURCE_BRANCH" >> "$GITHUB_STEP_SUMMARY"
           echo "Source commit before reliability patch: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: latest
-
-      - name: Prepare tracked realtime authorization fix
-        id: prepare_source
-        working-directory: source
-        shell: bash
-        run: |
-          set -euo pipefail
-          migration="$(find supabase/migrations -maxdepth 1 -type f -name '*_fix_dm_realtime_authorization_for_accepted_contacts.sql' -print -quit 2>/dev/null || true)"
-          if [ -z "$migration" ]; then
-            supabase migration new fix_dm_realtime_authorization_for_accepted_contacts
-            migration="$(find supabase/migrations -maxdepth 1 -type f -name '*_fix_dm_realtime_authorization_for_accepted_contacts.sql' -print -quit)"
-          fi
-          test -n "$migration"
-          cat > "$migration" <<'SQL'
-          -- Accepted contact requests are the canonical authorization source.
-          -- Do not additionally require a legacy user_contacts row: new contact
-          -- requests are not mirrored into that deprecated table.
-          CREATE OR REPLACE FUNCTION private.can_use_dm_topic()
-          RETURNS boolean
-          LANGUAGE plpgsql
-          SECURITY DEFINER
-          SET search_path TO ''
-          AS $function$
-          DECLARE
-            topic_value text := realtime.topic();
-            first_id uuid;
-            second_id uuid;
-            current_id uuid := auth.uid();
-            peer_id uuid;
-          BEGIN
-            IF current_id IS NULL
-               OR topic_value !~ '^dm:[0-9a-fA-F-]{36}:[0-9a-fA-F-]{36}$' THEN
-              RETURN false;
-            END IF;
-
-            first_id := split_part(topic_value, ':', 2)::uuid;
-            second_id := split_part(topic_value, ':', 3)::uuid;
-
-            IF current_id <> first_id AND current_id <> second_id THEN
-              RETURN false;
-            END IF;
-
-            peer_id := CASE
-              WHEN current_id = first_id THEN second_id
-              ELSE first_id
-            END;
-
-            -- This checks an accepted contact request and rejects blocks in
-            -- either direction. It is the same gate used by durable messaging.
-            RETURN COALESCE(public.can_message_user(peer_id), false);
-          END;
-          $function$;
-          SQL
-
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("lib/chatter_shell.dart")
-          source = p.read_text(encoding="utf-8")
-          source = source.replace("uploadPath!.isEmpty", "uploadPath.isEmpty")
-          source = source.replace("File(uploadPath!)", "File(uploadPath)")
-          p.write_text(source, encoding="utf-8")
-          if "uploadPath!" in source:
-              raise SystemExit("Unexpected nullable assertion remains in attachment picker.")
-          print(f"Prepared {p}.")
-          PY
-          echo "Prepared the Realtime authorization migration and removed redundant nullable assertions." >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@v4
         with:
@@ -213,24 +143,3 @@ jobs:
           path: source/build/web/
           if-no-files-found: error
           retention-days: 30
-
-      - name: Return source changes to private repository
-        if: always() && steps.prepare_source.outcome == 'success'
-        working-directory: source
-        env:
-          CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_BRANCH: feature/unify-web-and-native-app
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "Chatter Build Automation"
-          git config user.email "chatter-build@mickeychatbox.invalid"
-          git add supabase/migrations lib/chatter_shell.dart
-          if git diff --cached --quiet; then
-            echo "No source changes to return." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          git commit -m "Fix approved-contact Realtime authorization"
-          git push origin "HEAD:refs/heads/$SOURCE_BRANCH"
-          NEW_SHA="$(git rev-parse HEAD)"
-          echo "Returned source commit to private repository: $NEW_SHA" >> "$GITHUB_STEP_SUMMARY"
