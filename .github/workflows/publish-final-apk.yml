@@ -1,31 +1,36 @@
 name: Publish validated Chatter APK
 on:
-  push:
+  workflow_run:
+    workflows: ["Build final Chatter APK and Web app"]
+    types: [completed]
     branches: [main]
-    paths:
-      - '.github/workflows/publish-final-apk.yml'
 permissions:
   actions: read
   contents: write
 jobs:
   publish:
+    if: github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Download validated production APK artifact
+      - name: Download APK from the successful production build
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          gh run download 50691696747 --repo "${GITHUB_REPOSITORY}" --name chatter-final-release-apk --dir release
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name chatter-final-release-apk --dir release
           test -s release/app-release.apk
-      - name: Publish APK release
+          sha256sum release/app-release.apk | tee /tmp/apk-sha.txt
+      - name: Publish the signed production APK
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
-          TAG="chatter-production-2026-12-21"
+          TAG="chatter-production-$RUN_ID"
+          NOTES="Signed production APK from successful Chatter build run $RUN_ID. Release signing certificate and Android package identity were verified by the build workflow."
           gh release create "$TAG" release/app-release.apk \
-            --repo "${GITHUB_REPOSITORY}" \
+            --repo "$GITHUB_REPOSITORY" \
             --title "Mickey Chatbox production release" \
-            --notes "Signed production Android APK built from private Chatter source commit e4676114cc2d3c81489a5b980efdee6f98a9d778. APK signature and package verification passed; 48 automated tests passed." \
+            --notes "$NOTES" \
             --latest
