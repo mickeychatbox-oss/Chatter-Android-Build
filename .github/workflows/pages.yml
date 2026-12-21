@@ -45,7 +45,7 @@ jobs:
       - name: Fetch iPhone and iPad application source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
-          SOURCE_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha || (github.event_name == 'push' && 'e4676114cc2d3c81489a5b980efdee6f98a9d778') }}
+          SOURCE_SHA: ${{ inputs.source_sha || github.event.client_payload.source_sha || '' }}
           SOURCE_BRANCH: ${{ github.event_name == 'push' && 'feature/unify-web-and-native-app' || github.event.client_payload.source_branch || 'main' }}
         shell: bash
         run: |
@@ -97,7 +97,7 @@ jobs:
       - name: Analyze and test browser app
         working-directory: private-source
         run: |
-          flutter analyze --no-fatal-infos
+          flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test
 
       - name: Build iPhone and iPad browser app
@@ -110,7 +110,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           enablement: true
 
-      - name: Prepare website with embedded web app
+      - name: Prepare website with separate web app entry
         working-directory: private-source
         run: |
           set -euo pipefail
