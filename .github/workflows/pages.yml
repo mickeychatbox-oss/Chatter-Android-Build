@@ -344,3 +344,5 @@ jobs:
 # Redeploy the web client with the new device-scoped durable transport v2.
 
 # Redeploy after the web client v2 send and receive integration.
+
+# Redeploy the web app after Android and web v2 transport integration.
