@@ -41,6 +41,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
+      - name: Checkout public build trigger and workflow inputs
+        uses: actions/checkout@v4
       - name: Fetch approved private source
         env:
           CHATTER_PRIVATE_REPO_TOKEN: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
