@@ -14,7 +14,24 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'cancelled'
     runs-on: ubuntu-latest
     steps:
+      - name: Verify this run used the latest approved private source
+        id: source_check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXPECTED="$(gh api "repos/$GITHUB_REPOSITORY/contents/.build-trigger?ref=main" --jq '.content' | base64 --decode | tr -d '[:space:]')"
+          BUILT="$(gh api "repos/$GITHUB_REPOSITORY/contents/.build-trigger?ref=$RUN_HEAD_SHA" --jq '.content' | base64 --decode | tr -d '[:space:]')"
+          if [ -z "$EXPECTED" ] || [ "$BUILT" != "$EXPECTED" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::This APK was built from an older private source SHA; it will not replace the latest release."
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Download APK from the successful production build
+        if: steps.source_check.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
@@ -24,6 +41,7 @@ jobs:
           test -s release/app-release.apk
           sha256sum release/app-release.apk | tee /tmp/apk-sha.txt
       - name: Publish the signed production APK
+        if: steps.source_check.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
