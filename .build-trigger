@@ -1,2 +1,4 @@
-Validate private Chatter branch after staged encryption diagnostics and non-truncated connection error display.
+Build the new device-scoped durable message transport v2 for production Android APK and web app.
+Source branch: feature/unify-web-and-native-app
+Supabase migration: 20261221131321_message_transport_v2_foundation
 Build timestamp marker: 2026-12-21.
