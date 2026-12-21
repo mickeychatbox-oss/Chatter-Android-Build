@@ -1,5 +1,6 @@
-Build the new device-scoped durable message transport v2 for production Android APK and web app.
+Build the new device-scoped durable message transport v2 production APK.
 Source branch: feature/unify-web-and-native-app
 Source commit: 793e7487ab002d109c5254edbd03c508cec431f1
 Supabase migrations: 20261221131321_message_transport_v2_foundation, 20261221132232_allow_idempotent_chat_attachment_replace
-Build attempt: android-shell-fix-4
+Web app builds and publishes independently through the Pages workflow.
+Build attempt: independent-apk-5
