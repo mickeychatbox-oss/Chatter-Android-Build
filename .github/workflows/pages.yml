@@ -342,3 +342,5 @@ jobs:
 # Deploy the validated shared delivery repair to the live web app (private source 0d6a6130f7359299ef88cdb9eb3380afed279bee).
 
 # Redeploy the web client with the new device-scoped durable transport v2.
+
+# Redeploy after the web client v2 send and receive integration.
