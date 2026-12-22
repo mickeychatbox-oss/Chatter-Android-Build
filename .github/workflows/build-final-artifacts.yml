@@ -9,7 +9,7 @@ on:
         type: string
   push:
     branches: [main]
-    paths: [.build-trigger]
+    paths: [.build-trigger, .github/workflows/build-final-artifacts.yml]
   repository_dispatch:
     types: [private_source_updated]
 
@@ -71,10 +71,27 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android platform scaffold if missing
+      - name: Generate Android platform scaffold if missing or incomplete
         working-directory: source
+        shell: bash
         run: |
-          if [ ! -d android ]; then flutter create --platforms=android --org app.chatter.mobile --project-name chatter .; fi
+          set -euo pipefail
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            # This source branch keeps the custom notification sound under android/
+            # but intentionally does not keep generated Gradle scaffold files.
+            # Preserve app resources, regenerate the complete platform scaffold,
+            # then restore the custom resources before Firebase/signing setup.
+            mkdir -p "$RUNNER_TEMP/chatter-android-res"
+            if [ -d android/app/src/main/res ]; then
+              cp -a android/app/src/main/res/. "$RUNNER_TEMP/chatter-android-res/"
+            fi
+            rm -rf android
+            flutter create --platforms=android --org app.chatter.mobile --project-name chatter .
+            mkdir -p android/app/src/main/res
+            if [ -d "$RUNNER_TEMP/chatter-android-res" ]; then
+              cp -a "$RUNNER_TEMP/chatter-android-res/." android/app/src/main/res/
+            fi
+          fi
 
       - name: Configure Firebase and production signing
         working-directory: source
