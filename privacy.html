@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#0d1728">
+  <meta name="theme-color" content="#1735ee">
   <title>Privacy Policy — Mickey Chatbox</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261222-mono-phi">
   <link rel="icon" href="assets/chatter-icon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -23,12 +23,13 @@
 <li><strong>Messages and metadata:</strong> chat history and drafts are stored in the app's private encrypted database on your device. For live delivery, the client encrypts message content before sending an encrypted payload and routing metadata through Supabase Realtime. The offline queue, when used, stores encrypted payloads with sender/recipient IDs, message IDs and timestamps, with a maximum seven-day lifetime.</li>
 <li><strong>Attachments:</strong> selected files are stored in app-private device storage. Direct file transfer is designed to send file bytes between devices; Supabase is used for connection signalling. Transfer reliability varies by network.</li>
 <li><strong>Profile photos:</strong> if you upload a profile photo, the image is stored in the Supabase Storage bucket named <code>profile-photos</code>. This bucket is currently configured for public reads, so anyone who obtains the image URL may view the image. Do not upload an image you intend to keep private.</li>
-<li><strong>Notifications:</strong> if push notifications are configured and enabled, a Firebase Cloud Messaging token, platform and device label may be registered with Supabase to address generic notification alerts. Push delivery is not yet verified as a production feature.</li>
+<li><strong>Notifications and call alerts:</strong> if push notifications are enabled, a Firebase Cloud Messaging token, platform and device label may be registered with Supabase. Generic message alerts do not contain message text. Incoming-call push data may include the call-room ID, caller account ID, caller display name and audio/video call type. Push delivery depends on device settings, network access and platform background restrictions and is not guaranteed.</li>
+<li><strong>Call recordings:</strong> supported Android builds offer optional call recording only after every other participant explicitly accepts a recording request. The recording is saved locally on the recording user's device as separate microphone and other-participant audio tracks; it is not automatically uploaded to Mickey Chatbox. If you share the files, the chosen share destination handles them. Call recording is not currently available in the iOS build.</li>
 <li><strong>Technical data:</strong> Supabase and other infrastructure providers may process connection metadata such as IP address, timestamps, user-agent and service logs to provide and protect their services.</li>
 </ul>
 
 <h2>2. How we use information</h2>
-<p>We use account and profile information to authenticate users, show profiles, support exact-ID contact discovery, route messages and support account recovery/deletion. Device permissions are optional and are requested only when a related feature is used, such as selecting media, using the camera or microphone, or receiving notifications.</p>
+<p>We use account and profile information to authenticate users, show profiles, support exact-ID contact discovery, route messages and calls, and support account recovery/deletion. Device permissions are optional and are requested only when a related feature is used, such as selecting media, using the camera or microphone, receiving notifications or saving/sharing a recording.</p>
 
 <h2>3. Message encryption and security limits</h2>
 <p>The current message implementation encrypts message text on the sending device before transmitting message payloads through Supabase Realtime and the encrypted offline queue. The current key agreement and message encryption implementation is an early custom design, uses first-use peer-key pinning, has not received an independent security audit and does not implement a reviewed ratcheting protocol or forward secrecy. For that reason, Mickey Chatbox does not claim independently audited or production-grade end-to-end encryption. Local database encryption protects stored data on a device; it is not a substitute for verified end-to-end encryption.</p>
@@ -39,10 +40,10 @@
 <ul>
 <li><strong>Supabase:</strong> account authentication, profile/contact records, real-time signalling and encrypted message relay/queue, and profile-photo storage.</li>
 <li><strong>Email delivery provider:</strong> sends account verification, sign-in and password-recovery messages using the email address you provide.</li>
-<li><strong>Firebase Cloud Messaging:</strong> may process a device token to deliver generic notifications if push is configured and enabled.</li>
+<li><strong>Firebase Cloud Messaging:</strong> may process a device token and limited call-routing metadata to deliver generic message alerts and incoming-call notifications when push is enabled.</li>
 <li><strong>Peer devices:</strong> when direct file transfer is used, the selected file is sent to the intended peer device over a direct connection when the network permits.</li>
 </ul>
-<p>We do not include message text in generic push notification content.</p>
+<p>We do not include message text in generic push notification content. Call recordings remain on the recording device unless the user chooses to share them. Participants must obtain one another's consent and comply with applicable recording laws before recording.</p>
 
 <h2>5. Device permissions and local storage</h2>
 <p>Photos, videos, audio, camera, microphone and notification access are optional. You can deny a permission and continue using unrelated features. Android's system file picker grants access to files you select; Mickey Chatbox does not request unrestricted “All files” access. Chat history, drafts and attachments are stored in app-private storage on your device. The local database is encrypted using a per-install key held by Android secure storage.</p>
