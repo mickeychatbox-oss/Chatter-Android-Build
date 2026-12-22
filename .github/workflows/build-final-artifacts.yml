@@ -119,7 +119,7 @@ jobs:
           test "$ACTUAL" = "$EXPECTED"
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\\n' "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
-          printf '%s\\n' "$BADGING" | grep -F "versionCode='2' versionName='0.2.0'"
+          printf '%s\\n' "$BADGING" | grep -F "versionCode='3' versionName='0.2.1'"
 
       - name: Assemble source manifest and release bundle
         working-directory: source
