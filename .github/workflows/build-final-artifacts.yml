@@ -130,12 +130,15 @@ jobs:
           test -s "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n1)"
-          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/cert.txt
+          ZIPALIGN="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n1)"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/cert.txt
           ACTUAL="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/cert.txt | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           EXPECTED=b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094
           test "$ACTUAL" = "$EXPECTED"
+          "$ZIPALIGN" -c -v 4 "$APK"
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\\n' "$BADGING" | grep -F "package: name='app.chatter.mobile.chatter'"
+          printf '%s\\n' "$BADGING" | grep -F "native-code: 'arm64-v8a'"
           VERSION="$(awk '/^version:[[:space:]]*/ { sub(/^version:[[:space:]]*/, ""); print; exit }' pubspec.yaml)"
           test -n "$VERSION" || { echo "::error::pubspec.yaml version is missing."; exit 1; }
           [[ "$VERSION" == *+* ]] || { echo "::error::pubspec.yaml version must include a build number."; exit 1; }
@@ -144,10 +147,10 @@ jobs:
           [[ "$EXPECTED_CODE" =~ ^[0-9]+$ ]] || { echo "::error::Invalid Android build number in pubspec.yaml."; exit 1; }
           printf '%s\\n' "$BADGING" | grep -F "versionCode='$EXPECTED_CODE' versionName='$EXPECTED_NAME'"
 
-      - name: Install production-equivalent APK on a clean Android emulator
+      - name: Test clean install and update on Android emulator
         working-directory: source
         shell: bash
-        timeout-minutes: 30
+        timeout-minutes: 35
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -155,17 +158,30 @@ jobs:
           EMULATOR="$ANDROID_HOME/emulator/emulator"
           ADB="$ANDROID_HOME/platform-tools/adb"
           APK=build/app/outputs/flutter-apk/app-release.apk
-          test -x "$SDKMANAGER"
-          test -x "$AVDMANAGER"
-          test -x "$EMULATOR"
+          for tool in "$SDKMANAGER" "$AVDMANAGER" "$EMULATOR" "$ADB"; do
+            test -x "$tool" || { echo "::error::Required Android SDK tool is missing: $tool"; exit 1; }
+          done
 
-          # Feed licenses without a pipe whose SIGPIPE can falsely fail under pipefail.
-          "$SDKMANAGER" --licenses <<< "$(printf 'y\n%.0s' {1..100})"
-          "$SDKMANAGER" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          # Capture SDK Manager output instead of allowing setup failures to
+          # masquerade as Package Manager installation failures.
+          set +e
+          yes | "$SDKMANAGER" --licenses > /tmp/chatter-sdk-licenses.log 2>&1
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -e
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            cat /tmp/chatter-sdk-licenses.log
+            echo "::error::Android SDK licence acceptance failed (exit $LICENSE_STATUS)."
+            exit "$LICENSE_STATUS"
+          fi
+          if ! "$SDKMANAGER" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" > /tmp/chatter-sdk-install.log 2>&1; then
+            cat /tmp/chatter-sdk-install.log
+            echo "::error::Android emulator components could not be installed."
+            exit 1
+          fi
+          cat /tmp/chatter-sdk-install.log
 
-          # The shipped APK is ARM64-only. Build a same-source, same-version,
-          # same-signature x86_64 test variant so the x86_64 runner emulator
-          # can exercise Package Manager instead of rejecting the wrong ABI.
+          # Preserve the ARM64 production candidate. Build a same-version,
+          # same-package, same-signature x86_64 test APK for the hosted runner.
           cp "$APK" "$RUNNER_TEMP/chatter-production-arm64.apk"
           flutter build apk --release --target-platform android-x64 --no-shrink
           TEST_APK="$APK"
@@ -174,7 +190,6 @@ jobs:
           RELEASE_CERT="$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/chatter-production-arm64.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test "$TEST_CERT" = "$RELEASE_CERT"
           test "$TEST_CERT" = "b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
-          echo "Test APK and ARM64 release APK use the same verified production signing certificate."
 
           echo "no" | "$AVDMANAGER" create avd --force --name chatter-clean-install --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
           "$EMULATOR" -avd chatter-clean-install -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > /tmp/chatter-emulator.log 2>&1 &
@@ -191,15 +206,27 @@ jobs:
             echo "::error::Android emulator did not finish booting."
             exit 1
           fi
-          "$ADB" install -r "$TEST_APK" || {
-            echo "adb install failed; Package Manager diagnostics:"
-            "$ADB" logcat -d -s PackageManager PackageInstaller installd
+
+          if ! "$ADB" install "$TEST_APK" > /tmp/chatter-install.log 2>&1; then
+            cat /tmp/chatter-install.log
+            "$ADB" logcat -d -s PackageManager PackageInstaller installd > /tmp/chatter-package-manager.log 2>&1 || true
+            cat /tmp/chatter-package-manager.log
+            echo "::error::Clean installation failed in Android Package Manager."
             exit 1
-          }
+          fi
+          cat /tmp/chatter-install.log
+          if ! "$ADB" install -r "$TEST_APK" > /tmp/chatter-update.log 2>&1; then
+            cat /tmp/chatter-update.log
+            "$ADB" logcat -d -s PackageManager PackageInstaller installd > /tmp/chatter-package-manager.log 2>&1 || true
+            cat /tmp/chatter-package-manager.log
+            echo "::error::Update/reinstall failed in Android Package Manager."
+            exit 1
+          fi
+          cat /tmp/chatter-update.log
           "$ADB" shell pm path app.chatter.mobile.chatter
-          "$ADB" shell dumpsys package app.chatter.mobile.chatter | grep -E "versionCode=7|minSdk=24"
+          "$ADB" shell dumpsys package app.chatter.mobile.chatter | grep -F "versionCode=8"
           cp "$RUNNER_TEMP/chatter-production-arm64.apk" "$APK"
-          echo "Same-version, same-signature x86_64 package installation passed; ARM64 production APK retained." >> "$GITHUB_STEP_SUMMARY"
+          echo "Clean install and update/reinstall passed for the same package, version and production signing certificate. ARM64 production APK retained." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Assemble source manifest and release bundle
         working-directory: source
