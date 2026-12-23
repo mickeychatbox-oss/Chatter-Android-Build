@@ -119,7 +119,15 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk --release --target-platform android-arm64 --no-shrink
+          # Do not reuse a Gradle daemon created during earlier secret-free checks.
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          grep -q 'storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")' android/app/build.gradle.kts || grep -q "storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')" android/app/build.gradle
+          flutter build apk --release --target-platform android-arm64 --no-shrink
 
       - name: Verify production APK identity and signature
         working-directory: source
@@ -151,6 +159,11 @@ jobs:
         working-directory: source
         shell: bash
         timeout-minutes: 35
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
