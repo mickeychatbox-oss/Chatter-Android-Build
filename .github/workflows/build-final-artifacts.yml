@@ -158,14 +158,15 @@ jobs:
           EMULATOR="$ANDROID_HOME/emulator/emulator"
           ADB="$ANDROID_HOME/platform-tools/adb"
           APK=build/app/outputs/flutter-apk/app-release.apk
-          for tool in "$SDKMANAGER" "$AVDMANAGER" "$EMULATOR" "$ADB"; do
-            test -x "$tool" || { echo "::error::Required Android SDK tool is missing: $tool"; exit 1; }
+          # Validate the SDK Manager first. The emulator binary is supplied
+          # by the "emulator" SDK package, so it must NOT be checked before
+          # that package has been installed.
+          for tool in "$SDKMANAGER" "$AVDMANAGER" "$ADB"; do
+            test -x "$tool" || { echo "::error::Required Android SDK bootstrap tool is missing: $tool"; exit 1; }
           done
 
-          # Capture SDK Manager output instead of allowing setup failures to
-          # masquerade as Package Manager installation failures.
           set +e
-          yes | "$SDKMANAGER" --licenses > /tmp/chatter-sdk-licenses.log 2>&1
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses > /tmp/chatter-sdk-licenses.log 2>&1
           LICENSE_STATUS=${PIPESTATUS[1]}
           set -e
           if [ "$LICENSE_STATUS" -ne 0 ]; then
@@ -173,12 +174,23 @@ jobs:
             echo "::error::Android SDK licence acceptance failed (exit $LICENSE_STATUS)."
             exit "$LICENSE_STATUS"
           fi
-          if ! "$SDKMANAGER" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" > /tmp/chatter-sdk-install.log 2>&1; then
+          if ! "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" > /tmp/chatter-sdk-install.log 2>&1; then
             cat /tmp/chatter-sdk-install.log
             echo "::error::Android emulator components could not be installed."
             exit 1
           fi
           cat /tmp/chatter-sdk-install.log
+
+          # Confirm installation after SDK Manager has completed, allowing
+          # both the standard runner path and PATH-resolved SDK installations.
+          if [ ! -x "$EMULATOR" ]; then
+            EMULATOR="$(command -v emulator || true)"
+          fi
+          test -n "$EMULATOR" && test -x "$EMULATOR" || {
+            echo "::error::The Android emulator package reported success but no executable was found."
+            find "$ANDROID_HOME" -maxdepth 4 -type f -name emulator -print || true
+            exit 1
+          }
 
           # Preserve the ARM64 production candidate. Build a same-version,
           # same-package, same-signature x86_64 test APK for the hosted runner.
@@ -191,7 +203,7 @@ jobs:
           test "$TEST_CERT" = "$RELEASE_CERT"
           test "$TEST_CERT" = "b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
 
-          echo "no" | "$AVDMANAGER" create avd --force --name chatter-clean-install --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          echo "no" | "$AVDMANAGER" --sdk_root="$ANDROID_HOME" create avd --force --name chatter-clean-install --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
           "$EMULATOR" -avd chatter-clean-install -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > /tmp/chatter-emulator.log 2>&1 &
           EMULATOR_PID=$!
           trap 'kill "$EMULATOR_PID" 2>/dev/null || true' EXIT
@@ -224,7 +236,9 @@ jobs:
           fi
           cat /tmp/chatter-update.log
           "$ADB" shell pm path app.chatter.mobile.chatter
-          "$ADB" shell dumpsys package app.chatter.mobile.chatter | grep -F "versionCode=8"
+          EXPECTED_VERSION_CODE="$(awk '/^version:[[:space:]]*/ { sub(/^version:[[:space:]]*/, ""); split($0, v, "+"); print v[2]; exit }' pubspec.yaml)"
+          test -n "$EXPECTED_VERSION_CODE"
+          "$ADB" shell dumpsys package app.chatter.mobile.chatter | grep -F "versionCode=$EXPECTED_VERSION_CODE"
           cp "$RUNNER_TEMP/chatter-production-arm64.apk" "$APK"
           echo "Clean install and update/reinstall passed for the same package, version and production signing certificate. ARM64 production APK retained." >> "$GITHUB_STEP_SUMMARY"
 
