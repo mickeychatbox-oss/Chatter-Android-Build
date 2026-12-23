@@ -9,7 +9,7 @@ on:
         type: string
   push:
     branches: [main]
-    paths: [.build-trigger, .github/workflows/build-final-artifacts.yml]
+    paths: [.apk-build-trigger]
   repository_dispatch:
     types: [private_source_updated]
 
@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           test -n "$CHATTER_PRIVATE_REPO_TOKEN"
           if [ -z "$INPUT_SHA" ]; then
-            INPUT_SHA="$(tr -d '[:space:]' < build-meta/.build-trigger)"
+            INPUT_SHA="$(tr -d '[:space:]' < build-meta/.apk-build-trigger)"
           fi
           [[ "$INPUT_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || { echo "::error::A valid exact private source SHA is required."; exit 1; }
           AUTH="$(printf 'x-access-token:%s' "$CHATTER_PRIVATE_REPO_TOKEN" | base64 -w0)"
