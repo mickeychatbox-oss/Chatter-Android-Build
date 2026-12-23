@@ -216,7 +216,7 @@ jobs:
           test "$TEST_CERT" = "$RELEASE_CERT"
           test "$TEST_CERT" = "b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
 
-          echo "no" | "$AVDMANAGER" --sdk_root="$ANDROID_HOME" create avd --force --name chatter-clean-install --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          echo "no" | "$AVDMANAGER" create avd --force --name chatter-clean-install --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
           "$EMULATOR" -avd chatter-clean-install -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > /tmp/chatter-emulator.log 2>&1 &
           EMULATOR_PID=$!
           trap 'kill "$EMULATOR_PID" 2>/dev/null || true' EXIT
