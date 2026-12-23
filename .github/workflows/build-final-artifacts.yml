@@ -160,7 +160,7 @@ jobs:
           test -x "$EMULATOR"
 
           # Feed licenses without a pipe whose SIGPIPE can falsely fail under pipefail.
-          "$SDKMANAGER" --licenses <<< "$(printf 'y\\n%.0s' {1..100})"
+          "$SDKMANAGER" --licenses <<< "$(printf 'y\n%.0s' {1..100})"
           "$SDKMANAGER" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
 
           # The shipped APK is ARM64-only. Build a same-source, same-version,
@@ -170,9 +170,11 @@ jobs:
           flutter build apk --release --target-platform android-x64 --no-shrink
           TEST_APK="$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
-          "$APKSIGNER" verify --print-certs "$TEST_APK"
-          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/chatter-production-arm64.apk"
-          echo "Test APK architecture: x86_64; release APK architecture: arm64."
+          TEST_CERT="$("$APKSIGNER" verify --print-certs "$TEST_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          RELEASE_CERT="$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/chatter-production-arm64.apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test "$TEST_CERT" = "$RELEASE_CERT"
+          test "$TEST_CERT" = "b918492451995dbde8f30fa577baf54d69ecd4df09a450435993f6e4fc90d094"
+          echo "Test APK and ARM64 release APK use the same verified production signing certificate."
 
           echo "no" | "$AVDMANAGER" create avd --force --name chatter-clean-install --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
           "$EMULATOR" -avd chatter-clean-install -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > /tmp/chatter-emulator.log 2>&1 &
@@ -180,11 +182,11 @@ jobs:
           trap 'kill "$EMULATOR_PID" 2>/dev/null || true' EXIT
           "$ADB" wait-for-device
           for attempt in $(seq 1 180); do
-            BOOTED="$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+            BOOTED="$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [ "$BOOTED" = "1" ]; then break; fi
             sleep 2
           done
-          if [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\\r')" != "1" ]; then
+          if [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" != "1" ]; then
             cat /tmp/chatter-emulator.log
             echo "::error::Android emulator did not finish booting."
             exit 1
