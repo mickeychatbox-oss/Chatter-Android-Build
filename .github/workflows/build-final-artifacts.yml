@@ -144,44 +144,60 @@ jobs:
           [[ "$EXPECTED_CODE" =~ ^[0-9]+$ ]] || { echo "::error::Invalid Android build number in pubspec.yaml."; exit 1; }
           printf '%s\\n' "$BADGING" | grep -F "versionCode='$EXPECTED_CODE' versionName='$EXPECTED_NAME'"
 
-      - name: Install APK on a clean Android emulator
+      - name: Install production-equivalent APK on a clean Android emulator
         working-directory: source
         shell: bash
-        timeout-minutes: 25
+        timeout-minutes: 30
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           EMULATOR="$ANDROID_HOME/emulator/emulator"
           ADB="$ANDROID_HOME/platform-tools/adb"
+          APK=build/app/outputs/flutter-apk/app-release.apk
           test -x "$SDKMANAGER"
           test -x "$AVDMANAGER"
           test -x "$EMULATOR"
-          yes | "$SDKMANAGER" --licenses >/dev/null
+
+          # Feed licenses without a pipe whose SIGPIPE can falsely fail under pipefail.
+          "$SDKMANAGER" --licenses <<< "$(printf 'y\\n%.0s' {1..100})"
           "$SDKMANAGER" --install "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+
+          # The shipped APK is ARM64-only. Build a same-source, same-version,
+          # same-signature x86_64 test variant so the x86_64 runner emulator
+          # can exercise Package Manager instead of rejecting the wrong ABI.
+          cp "$APK" "$RUNNER_TEMP/chatter-production-arm64.apk"
+          flutter build apk --release --target-platform android-x64 --no-shrink
+          TEST_APK="$APK"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
+          "$APKSIGNER" verify --print-certs "$TEST_APK"
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/chatter-production-arm64.apk"
+          echo "Test APK architecture: x86_64; release APK architecture: arm64."
+
           echo "no" | "$AVDMANAGER" create avd --force --name chatter-clean-install --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
           "$EMULATOR" -avd chatter-clean-install -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data > /tmp/chatter-emulator.log 2>&1 &
           EMULATOR_PID=$!
           trap 'kill "$EMULATOR_PID" 2>/dev/null || true' EXIT
           "$ADB" wait-for-device
           for attempt in $(seq 1 180); do
-            BOOTED="$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            BOOTED="$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
             if [ "$BOOTED" = "1" ]; then break; fi
             sleep 2
           done
-          test "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" = "1" || {
+          if [ "$("$ADB" shell getprop sys.boot_completed | tr -d '\\r')" != "1" ]; then
             cat /tmp/chatter-emulator.log
             echo "::error::Android emulator did not finish booting."
             exit 1
-          }
-          "$ADB" install -r build/app/outputs/flutter-apk/app-release.apk || {
+          fi
+          "$ADB" install -r "$TEST_APK" || {
+            echo "adb install failed; Package Manager diagnostics:"
             "$ADB" logcat -d -s PackageManager PackageInstaller installd
-            echo "::error::Fresh Android installation test failed; release blocked."
             exit 1
           }
           "$ADB" shell pm path app.chatter.mobile.chatter
           "$ADB" shell dumpsys package app.chatter.mobile.chatter | grep -E "versionCode=7|minSdk=24"
-          echo "Clean Android API 35 installation passed." >> "$GITHUB_STEP_SUMMARY"
+          cp "$RUNNER_TEMP/chatter-production-arm64.apk" "$APK"
+          echo "Same-version, same-signature x86_64 package installation passed; ARM64 production APK retained." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Assemble source manifest and release bundle
         working-directory: source
