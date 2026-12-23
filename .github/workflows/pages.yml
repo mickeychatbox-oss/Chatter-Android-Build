@@ -14,6 +14,7 @@ on:
     types: [private_source_updated]
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
