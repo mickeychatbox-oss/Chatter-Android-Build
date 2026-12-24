@@ -357,3 +357,5 @@ jobs:
 # Deploy the web client with lazy transport initialization.
 
 # Redeploy latest approved private source revision c6a446b53179c627589d22cf6c55346aa0dc2171.
+
+# Redeploy corrected public light-theme shell (2026-12-24).
