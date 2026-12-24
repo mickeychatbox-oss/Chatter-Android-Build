@@ -58,3 +58,43 @@ footer{border-top:1px solid var(--line);padding:28px clamp(20px,6vw,90px);displa
 @media(max-width:850px){.hero{grid-template-columns:1fr;padding-top:65px;text-align:center;gap:10px}.hero-copy{display:flex;flex-direction:column;align-items:center}.lead{font-size:1rem}.hero-art{height:410px}.chip-one{right:7%}.chip-two{left:7%}.platform-strip{margin:0 20px 80px}.feature-grid{grid-template-columns:repeat(2,1fr)}.privacy-panel{margin:0 20px 80px;padding:34px;grid-template-columns:1fr;gap:25px}}
 @media(max-width:560px){.site-header{min-height:68px;padding:0 17px}.brand{font-size:.98rem}.brand img{width:36px;height:36px}.site-header nav{gap:13px}.site-header nav a{font-size:.75rem}.site-header nav a:nth-child(2){display:none}.hero{padding:58px 20px 35px;min-height:auto}h1{font-size:clamp(2.65rem,12vw,4rem)}.lead{font-size:.94rem}.download-actions{width:100%;flex-direction:column}.button{width:100%;min-height:51px}.hero-art{height:370px}.phone{transform:none;scale:.88}.chip-one{top:48px;right:0}.chip-two{bottom:43px;left:0}.platform-strip{grid-template-columns:1fr;margin:0 17px 70px;padding:20px}.platform-strip>div{justify-content:flex-start}.section{padding:0 17px 70px}.feature-grid{grid-template-columns:1fr}.feature-card{min-height:0}.privacy-panel{margin:0 17px 70px;padding:26px 21px}.install-section{padding:0 20px 65px;display:block}.install-section .button{margin-top:22px}footer{padding:25px 20px;justify-content:center;text-align:center}footer div{width:100%;justify-content:center;gap:14px;flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
+
+
+/* Mickey Chatbox light theme: white canvas, black text, restrained blue accent. */
+:root{
+  color-scheme:light;
+  --bg:#ffffff;--panel:#ffffff;--panel-soft:#fdfefe;--ink:#111111;
+  --muted:#555b62;--blue:#286fae;--line:#e5e8eb;
+}
+html,body{background:#fff!important;color:#111!important}
+body{background:radial-gradient(ellipse at 78% 10%,#286fae08,transparent 34%),#fff!important;color:#111!important}
+.site-header{background:#fffffff2!important;border-bottom-color:#e5e8eb!important}
+.site-header nav a,footer a{color:#4f555c!important}
+.site-header nav a:hover,footer a:hover{color:#111!important}
+h1,h2,h3,.brand,.footer-brand{color:#111!important}
+.hero h1 span,.section-heading h2 span{color:#30343a!important}
+.lead,.privacy-panel>div>p{color:#444b52!important}
+.eyebrow,.text-link{color:#286fae!important}
+.pulse,.phone-bottom span,.phone-bottom b{background:#286fae!important}
+.primary{background:#111!important;color:#fff!important;box-shadow:0 8px 24px #00000012!important}
+.primary:hover{background:#252525!important}
+.secondary{border:1px solid #d8dde2!important;color:#111!important;background:#fff!important}
+.microcopy,.platform-strip small,.feature-card p,.install-section p{color:#5b6269!important}
+.hero-art .glow{background:#286fae08!important}
+.phone{border-color:#d9dfe5!important;background:linear-gradient(155deg,#fff,#f7f9fb)!important;box-shadow:0 25px 70px #11111114,0 0 0 7px #286fae08!important}
+.phone-top span{background:#aab2ba!important}
+.phone-brand{color:#111!important}
+.received{background:#f0f2f4!important;color:#111!important}
+.sent{background:#e8f0f7!important;color:#111!important}
+.phone-bottom{border-color:#d9dfe5!important;background:#fff!important;color:#555!important}
+.float-chip{background:#fff!important;border-color:#e1e5e9!important;color:#111!important;box-shadow:0 12px 30px #11111112!important}
+.platform-strip{background:#fff!important;border-color:#e5e8eb!important}
+.platform-icon{color:#343a40!important}
+.feature-card{background:linear-gradient(145deg,#fff,#fbfcfd)!important;border-color:#e5e8eb!important}
+.feature-card h3{color:#111!important}
+.privacy-panel{background:linear-gradient(120deg,#fff,#fbfcfd)!important;border-color:#e5e8eb!important}
+.privacy-points div{background:#fff!important;border-color:#e5e8eb!important}
+.privacy-points b{color:#111!important}
+.privacy-points span{color:#5b6269!important}
+footer{border-top-color:#e5e8eb!important;color:#555b62!important}
+@media(prefers-color-scheme:dark){:root{color-scheme:light}html,body{background:#fff!important;color:#111!important}}
