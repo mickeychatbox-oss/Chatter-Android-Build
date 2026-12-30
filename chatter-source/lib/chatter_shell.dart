@@ -29,6 +29,7 @@ import 'attachment_delivery_coordinator.dart';
 import 'android_attachment_sender.dart';
 import 'attachment_preview_cache.dart';
 import 'web_attachment_vault.dart';
+import 'web_cloud_attachment_service.dart';
 import 'web_notification_service.dart';
 import 'web_direct_file_transfer.dart';
 import 'file_export.dart';
@@ -829,7 +830,7 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
               );
             } else if (defaultTargetPlatform == TargetPlatform.android) {
               final uploadKey = pending['_upload_key']?.toString() ??
-                  CloudAttachmentService.createUploadKey();
+                  WebCloudAttachmentService.createUploadKey();
               pending['_upload_key'] = uploadKey;
               await _saveChats();
               cloudMetadata = await AndroidAttachmentSender.upload(
@@ -867,9 +868,7 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
             ..remove('_pending_message_id')
             ..remove('_pending_cloud_metadata')
             ..remove('_upload_copy');
-          if (!kIsWeb) {
-            localMetadata['cloud_metadata'] = Map<String, dynamic>.from(cloudMetadata);
-          }
+          localMetadata['cloud_metadata'] = Map<String, dynamic>.from(cloudMetadata);
           chat.messages[index] = '$_attachmentPrefix${jsonEncode(localMetadata)}';
           chat.deliveryStatuses[messageId] = 'sending';
           await _saveChats();
@@ -882,10 +881,10 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
           );
           chat.deliveryStatuses[messageId] = 'sent';
           await _saveChats();
+          await transport.completeMessage(messageId);
           chat.pendingAttachments.remove(pending);
           await _saveChats();
           await _discardCompressedUploadCopy(pending);
-          await transport.completeMessage(messageId);
 
           recovered++;
         } catch (error) {
@@ -937,8 +936,9 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
           continue;
         }
         if (messageId != null) _attachmentsNeedingRecovery.add(messageId);
-        final cloud = local['cloud_metadata'];
-        if (cloud is! Map) {
+        final cloud = local['cloud_metadata'] ??
+            (messageId == null ? null : chat.messageMetadata[messageId]);
+        if (cloud is! Map || cloud['storage_path'] is! String) {
           if (messageId != null) _attachmentsNeedingRecovery.remove(messageId);
           continue;
         }
@@ -1015,11 +1015,57 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
     }
   }
 
+
+  Future<void> _downloadIncomingAttachmentInBackground(
+    _Chat chat,
+    String messageId,
+    Map<String, dynamic> cloudMetadata,
+  ) async {
+    try {
+      final local = await _saveIncomingCloudAttachment(cloudMetadata);
+      if (!mounted) return;
+      final index = chat.messageIds.indexOf(messageId);
+      if (index < 0 || index >= chat.messages.length) return;
+      final raw = chat.messages[index];
+      final incoming = raw.startsWith(_incomingPrefix);
+      final content = incoming ? raw.substring(_incomingPrefix.length) : raw;
+      if (!content.startsWith(_attachmentPrefix)) return;
+      chat.messages[index] =
+          '${incoming ? _incomingPrefix : ''}$_attachmentPrefix${jsonEncode(local)}';
+      chat.preview = '📎 ${local['name']}';
+      await _saveChats();
+      if (mounted) setState(() {});
+    } catch (error, stackTrace) {
+      debugPrint('Background incoming attachment download failed: $error\n$stackTrace');
+      if (!mounted) return;
+      final index = chat.messageIds.indexOf(messageId);
+      if (index < 0 || index >= chat.messages.length) return;
+      final raw = chat.messages[index];
+      final incoming = raw.startsWith(_incomingPrefix);
+      final content = incoming ? raw.substring(_incomingPrefix.length) : raw;
+      if (!content.startsWith(_attachmentPrefix)) return;
+      try {
+        final local = Map<String, dynamic>.from(
+          jsonDecode(content.substring(_attachmentPrefix.length)) as Map,
+        );
+        local['download_state'] = 'failed';
+        local['download_error'] = 'Attachment download failed.';
+        chat.messages[index] =
+            '${incoming ? _incomingPrefix : ''}$_attachmentPrefix${jsonEncode(local)}';
+        await _saveChats();
+        if (mounted) setState(() {});
+      } catch (saveError) {
+        debugPrint('Could not persist incoming attachment failure state: $saveError');
+      }
+    }
+  }
+
   Future<void> _persistSyncedEnvelope(_Chat chat, Map<String, dynamic> message, VoidCallback markChanged) async {
     final id = message['id'] as String?;
     final metadata = message['metadata'] is Map
         ? Map<String, dynamic>.from(message['metadata'] as Map)
         : <String, dynamic>{};
+    final effectiveMessageId = id ?? LiveChatSession.newMessageId();
     if (id != null && chat.messageIds.contains(id)) {
       metadata['transport_version'] = 2;
       chat.messageMetadata[id] = {
@@ -1066,9 +1112,9 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
         chat.messages.add('$_incomingPrefix$_attachmentPrefix${jsonEncode(local)}');
         chat.preview = '📎 ${local['name']}';
         if (_activeChatPeerId != chat.peerId) chat.unreadCount++;
-        if (id != null) chat.messageMetadata[id] = metadata;
+        chat.messageMetadata[effectiveMessageId] = metadata;
       } else {
-        final messageId = id ?? LiveChatSession.newMessageId();
+        final messageId = effectiveMessageId;
         final placeholder = incomingAttachmentPlaceholder(metadata, messageId);
         // Persist the incoming bubble before downloading/decrypting. If storage
         // fails, the recipient still sees the message and the inbox lease is
@@ -1076,33 +1122,19 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
         chat.messages.add(
           '$_incomingPrefix$_attachmentPrefix${jsonEncode(placeholder)}',
         );
-        chat.messageIds.add(messageId);
+        if (!chat.messageIds.contains(messageId)) chat.messageIds.add(messageId);
         chat.preview = '📎 ${placeholder['name']}';
         if (_activeChatPeerId != chat.peerId) chat.unreadCount++;
-        if (id != null) chat.messageMetadata[id] = metadata;
+        chat.messageMetadata[messageId] = metadata;
         markChanged();
         await _saveChats();
-        try {
-          final local = await _saveIncomingCloudAttachment(metadata);
-          final messageIndex = chat.messageIds.indexOf(messageId);
-          if (messageIndex < 0 || messageIndex >= chat.messages.length) {
-            throw StateError('Incoming attachment placeholder disappeared before download completed.');
-          }
-          chat.messages[messageIndex] =
-              '$_incomingPrefix$_attachmentPrefix${jsonEncode(local)}';
-          chat.preview = '📎 ${local['name']}';
-          await _saveChats();
-        } catch (error) {
-          placeholder['download_state'] = 'failed';
-          placeholder['download_error'] = 'Attachment download failed.';
-          final messageIndex = chat.messageIds.indexOf(messageId);
-          if (messageIndex >= 0 && messageIndex < chat.messages.length) {
-            chat.messages[messageIndex] =
-                '$_incomingPrefix$_attachmentPrefix${jsonEncode(placeholder)}';
-          }
-          await _saveChats();
-          rethrow;
-        }
+        // Persist the placeholder to acknowledge the inbox envelope. Download
+        // continues independently and can recover from its saved cloud locator.
+        unawaited(_downloadIncomingAttachmentInBackground(
+          chat,
+          messageId,
+          Map<String, dynamic>.from(metadata),
+        ));
       }
     } else {
       final text = message['text'] as String?;
@@ -1114,7 +1146,9 @@ class _ChatterShellState extends State<ChatterShell> with WidgetsBindingObserver
       if (_activeChatPeerId != chat.peerId) chat.unreadCount++;
       if (id != null) chat.messageMetadata[id] = metadata;
     }
-    chat.messageIds.add(id ?? LiveChatSession.newMessageId());
+    if (!chat.messageIds.contains(effectiveMessageId)) {
+      chat.messageIds.add(effectiveMessageId);
+    }
     markChanged();
     // deliverPending acknowledges only after this durable write succeeds.
     await _saveChats();
@@ -3891,7 +3925,7 @@ class _ConversationPageState extends State<_ConversationPage> {
             );
           } else if (Platform.isAndroid) {
             final uploadKey = attachment['_upload_key']?.toString() ??
-                CloudAttachmentService.createUploadKey();
+                WebCloudAttachmentService.createUploadKey();
             attachment['_upload_key'] = uploadKey;
             widget.chat.messages[index] =
                 '$_attachmentPrefix${jsonEncode(attachment)}';
@@ -4329,7 +4363,7 @@ class _ConversationPageState extends State<_ConversationPage> {
                 // recreates the exact same encrypted object and can safely
                 // confirm an already-completed Storage upload.
                 final uploadKey = pending['_upload_key']?.toString() ??
-                    CloudAttachmentService.createUploadKey();
+                    WebCloudAttachmentService.createUploadKey();
                 pending['_upload_key'] = uploadKey;
                 await widget.onPersist();
                 cloudMetadata = await AndroidAttachmentSender.upload(
@@ -4363,7 +4397,7 @@ class _ConversationPageState extends State<_ConversationPage> {
               ..remove('_pending_message_id')
               ..remove('_pending_cloud_metadata')
               ..remove('_upload_copy');
-            if (cloudMetadata != null && !kIsWeb) {
+            if (cloudMetadata != null) {
               localMetadata['cloud_metadata'] = Map<String, dynamic>.from(cloudMetadata);
             }
             final encoded = '$_attachmentPrefix${jsonEncode(localMetadata)}';
@@ -4505,7 +4539,7 @@ class _ConversationPageState extends State<_ConversationPage> {
               ? Map<String, dynamic>.from(pending['_upload_copy'] as Map)
               : pending;
           final uploadKey = pending['_upload_key']?.toString() ??
-              CloudAttachmentService.createUploadKey();
+              WebCloudAttachmentService.createUploadKey();
           pending['_upload_key'] = uploadKey;
           await widget.onPersist();
           cloudMetadata = await AndroidAttachmentSender.upload(
@@ -4911,7 +4945,7 @@ class _ConversationPageState extends State<_ConversationPage> {
       final id = LiveChatSession.newMessageId();
       forwardedMessageId = id;
       final forwardUploadKey = !kIsWeb && Platform.isAndroid
-          ? CloudAttachmentService.createUploadKey()
+          ? WebCloudAttachmentService.createUploadKey()
           : null;
       final cloudMetadata = kIsWeb
           ? await CloudAttachmentService().uploadBytes(
