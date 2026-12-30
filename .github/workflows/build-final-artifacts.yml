@@ -96,6 +96,10 @@ jobs:
           BUILD_NUMBER="$BUILD_SEQUENCE"
           if [ "$BUILD_NUMBER" -le "$CURRENT_BUILD" ]; then BUILD_NUMBER=$((CURRENT_BUILD + 1)); fi
           sed -i "s/^version:.*/version: ${VERSION_BASE}+${BUILD_NUMBER}/" pubspec.yaml
+          {
+            echo "VERSION_BASE=$VERSION_BASE"
+            echo "BUILD_NUMBER=$BUILD_NUMBER"
+          } >> "$GITHUB_ENV"
           echo "Android version assigned: ${VERSION_BASE}+${BUILD_NUMBER}"
 
       - name: Configure Firebase and production signing
@@ -163,6 +167,9 @@ jobs:
       - name: Assemble source manifest and release bundle
         working-directory: source
         run: |
+          set -euo pipefail
+          test -n "$VERSION_BASE"
+          test -n "$BUILD_NUMBER"
           mkdir -p ../release-bundle
           cp build/app/outputs/flutter-apk/app-release.apk ../release-bundle/app-release.apk
           cp ../source-sha.txt ../release-bundle/source-sha.txt
