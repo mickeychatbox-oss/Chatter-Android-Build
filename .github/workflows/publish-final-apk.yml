@@ -34,6 +34,8 @@ jobs:
           test -s release/source-sha.txt
           test -s release/SHA256SUMS.txt
           test -s release/app-version.txt
+          VERSION="$(tr -d '[:space:]' < release/app-version.txt)"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]
 
       - name: Reject stale or mismatched source builds
         id: source
@@ -49,6 +51,14 @@ jobs:
           }
           echo "source_sha=$BUILT" >> "$GITHUB_OUTPUT"
           (cd release && sha256sum --check SHA256SUMS.txt)
+          cp release/app-version.txt app-version.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app-version.txt
+          if ! git diff --cached --quiet; then
+            git commit -m "Update published Android APK version"
+            git push origin HEAD:main
+          fi
 
       - name: Publish signed production APK independently
         env:
