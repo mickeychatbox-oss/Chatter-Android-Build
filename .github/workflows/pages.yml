@@ -12,7 +12,6 @@ on:
     paths:
       - .build-trigger
       - index.html
-      - chatter-source/**
       - .github/workflows/pages.yml
   repository_dispatch:
     types: [private_source_updated]
@@ -38,27 +37,25 @@ jobs:
       - name: Checkout public website shell
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - name: Stage iPhone and iPad application from public source snapshot
+      - name: Checkout exact private Chatter source revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: mickeychatbox-oss/Chatter
+          ref: ${{ inputs.source_sha || '' }}
+          token: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
+          path: source
+
+      - name: Validate private source revision
         env:
           INPUT_SOURCE_SHA: ${{ inputs.source_sha || '' }}
         shell: bash
         run: |
           set -euo pipefail
-          test -f chatter-source/pubspec.yaml
-          ACTUAL="$(git rev-parse HEAD)"
+          ACTUAL="$(git -C source rev-parse HEAD)"
           if [ -n "$INPUT_SOURCE_SHA" ]; then
-            [[ "$INPUT_SOURCE_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || {
-              echo "::error::A valid public source commit SHA is required."
-              exit 1
-            }
-            test "$INPUT_SOURCE_SHA" = "$ACTUAL" || {
-              echo "::error::Requested SHA does not match the checked-out public source snapshot."
-              exit 1
-            }
+            test "$INPUT_SOURCE_SHA" = "$ACTUAL"
           fi
-          mkdir -p source
-          cp -a chatter-source/. source/
-          echo "Public source snapshot commit: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Private source revision: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
