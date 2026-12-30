@@ -21,5 +21,6 @@ Map<String, dynamic> incomingAttachmentPlaceholder(
     'size': (metadata['size'] as num?)?.toInt() ?? 0,
     'kind': metadata['media_kind'] as String? ?? 'file',
     'download_state': 'downloading',
+    'cloud_metadata': Map<String, dynamic>.from(metadata),
   };
 }
