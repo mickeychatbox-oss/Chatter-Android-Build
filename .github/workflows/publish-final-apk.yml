@@ -33,6 +33,7 @@ jobs:
           test -s release/app-release.apk
           test -s release/source-sha.txt
           test -s release/SHA256SUMS.txt
+          test -s release/app-version.txt
 
       - name: Reject stale or mismatched source builds
         id: source
@@ -58,9 +59,9 @@ jobs:
           set -euo pipefail
           TAG="chatter-production-$SOURCE_SHA"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" release/app-release.apk release/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" release/app-release.apk release/SHA256SUMS.txt release/app-version.txt --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" release/app-release.apk release/SHA256SUMS.txt \
+            gh release create "$TAG" release/app-release.apk release/SHA256SUMS.txt release/app-version.txt \
               --repo "$GITHUB_REPOSITORY" \
               --title "Mickey Chatbox production APK" \
               --notes "Signed production APK. Private source revision: $SOURCE_SHA. Build run: $RUN_ID." \
