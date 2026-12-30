@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'rebuild/durable-message-transport')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || (github.event_name == 'repository_dispatch' && github.event.client_payload.source_branch == 'main')
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mickeychatbox-oss/Chatter
-          ref: ${{ inputs.source_sha || 'rebuild/durable-message-transport' }}
+          ref: ${{ inputs.source_sha || 'main' }}
           token: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
           path: source
 
