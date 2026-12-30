@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Exact public source-snapshot commit SHA (optional)
+        description: Exact private Chatter commit SHA (optional)
         required: false
         type: string
   push:
@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mickeychatbox-oss/Chatter
-          ref: ${{ inputs.source_sha || 'rebuild/durable-message-transport' }}
+          ref: ${{ inputs.source_sha || 'main' }}
           token: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
           path: source
 
@@ -48,7 +48,7 @@ jobs:
             test "$INPUT_SHA" = "$ACTUAL"
           fi
           echo "$ACTUAL" > source-sha.txt
-          echo "rebuild/durable-message-transport" > source-branch.txt
+          echo "main" > source-branch.txt
           echo "Private source revision: $ACTUAL" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
