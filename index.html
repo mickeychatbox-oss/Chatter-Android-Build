@@ -75,10 +75,10 @@
 (async () => {
   const label = document.getElementById("android-release-version");
   try {
-    const response = await fetch("https://github.com/mickeychatbox-oss/Chatter-Android-Build/releases/latest/download/app-version.txt", { cache: "no-store" });
+    const response = await fetch("https://raw.githubusercontent.com/mickeychatbox-oss/Chatter-Android-Build/main/app-version.txt", { cache: "no-store" });
     if (!response.ok) throw new Error("Version metadata unavailable");
     const version = (await response.text()).trim();
-    if (!/^\\d+\\.\\d+\\.\\d+\\+\\d+$/.test(version)) throw new Error("Invalid version metadata");
+    if (!/^\d+\.\d+\.\d+\+\d+$/.test(version)) throw new Error("Invalid version metadata");
     label.innerHTML = "<strong>Android version:</strong> " + version + " · Production release";
   } catch (_) {
     label.innerHTML = "<strong>Android version:</strong> Version information temporarily unavailable";
