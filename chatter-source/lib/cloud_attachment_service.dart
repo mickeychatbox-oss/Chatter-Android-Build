@@ -19,7 +19,7 @@ class CloudAttachmentService {
 
   final SupabaseClient _client;
   static const bucket = 'chat-attachments';
-  static const maxBytes = 100 * 1024 * 1024;
+  static const maxBytes = 25 * 1024 * 1024;
   static const _chunkBytes = 64 * 1024;
   static final _aes = AesGcm.with256bits();
 
@@ -70,7 +70,7 @@ class CloudAttachmentService {
       throw ArgumentError.value(attachmentId, 'attachmentId', 'Invalid attachment identifier.');
     }
     if (size <= 0 || size > maxBytes) {
-      throw StateError('Attachments must be between 1 byte and 100 MB.');
+      throw StateError('Attachments must be between 1 byte and 25 MB.');
     }
     if (name.trim().isEmpty || name.length > 180) throw ArgumentError.value(name, 'name');
 
@@ -170,7 +170,7 @@ class CloudAttachmentService {
       throw ArgumentError.value(attachmentId, 'attachmentId', 'Invalid attachment identifier.');
     }
     if (bytes.isEmpty || bytes.length > maxBytes) {
-      throw StateError('Attachments must be between 1 byte and 100 MB.');
+      throw StateError('Attachments must be between 1 byte and 25 MB.');
     }
     if (name.trim().isEmpty || name.length > 180) throw ArgumentError.value(name, 'name');
     final keyBytes = encryptionKey == null
