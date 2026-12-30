@@ -1,4 +1,4 @@
-name: Build final Chatter APK v2
+name: Build final Chatter APK v2 # trigger verified publisher handoff
 
 on:
   workflow_dispatch:
