@@ -24,12 +24,17 @@ jobs:
           ref: main
 
       - name: Download artifact from the exact successful build run
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+        uses: actions/download-artifact@v4
+        with:
+          name: chatter-final-release-bundle
+          path: release
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validate downloaded release bundle
+        shell: bash
         run: |
           set -euo pipefail
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name chatter-final-release-bundle --dir release
           test -s release/app-release.apk
           test -s release/source-sha.txt
           test -s release/SHA256SUMS.txt
