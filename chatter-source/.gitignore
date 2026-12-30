@@ -1,0 +1,57 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+.build/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+
+# Android local SDK and generated build state
+android/local.properties
+android/.gradle/
+android/app/build/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Supabase local runtime state
+supabase/.temp/
+supabase/.branches/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+key.properties
+
+# Device bridge state and downloaded binaries are transient runtime artifacts
+device-bridge/**
+
+# Local agent state (never commit runtime data)
+.chatter-agent/
+.agent-state/
+.agent-logs/
+reports/local/
+requests/local/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python agent cache
+__pycache__/
+*.py[cod]
+
+# Firebase app configuration (local/CI secret only)
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+lib/firebase_options.dart

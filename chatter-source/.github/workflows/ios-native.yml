@@ -1,0 +1,73 @@
+name: Native iOS release build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - "lib/**"
+      - "ios/**"
+      - "tool/configure_ios.py"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/ios-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-ios-native:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout source revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+
+      - name: Generate native iOS project scaffold
+        run: |
+          if [ ! -d ios ]; then
+            flutter create --platforms=ios --org app.chatter.mobile --project-name chatter .
+          fi
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Configure Firebase iOS app and APNs capability
+        env:
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          if [ -z "${GOOGLE_SERVICE_INFO_PLIST_BASE64:-}" ]; then
+            echo "::warning::Firebase iOS plist secret is not configured; continuing unsigned compile without iOS push configuration."
+            exit 0
+          fi
+          python3 tool/configure_ios.py
+
+      - name: Add required iOS permission descriptions
+        run: |
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string Mickey Chatbox uses the camera for video calls." ios/Runner/Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription Mickey Chatbox uses the camera for video calls." ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string Mickey Chatbox uses the microphone for voice messages and calls." ios/Runner/Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription Mickey Chatbox uses the microphone for voice messages and calls." ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string Mickey Chatbox lets you choose photos and videos to share." ios/Runner/Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription Mickey Chatbox lets you choose photos and videos to share." ios/Runner/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryAddUsageDescription string Mickey Chatbox saves media when you choose to export it." ios/Runner/Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryAddUsageDescription Mickey Chatbox saves media when you choose to export it." ios/Runner/Info.plist
+
+      - name: Build unsigned native iOS release app
+        run: flutter build ios --release --no-codesign
+
+      - name: Upload native iOS app artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mickey-chatbox-ios-native
+          path: build/ios/iphoneos/Runner.app
+          if-no-files-found: error
+          retention-days: 14

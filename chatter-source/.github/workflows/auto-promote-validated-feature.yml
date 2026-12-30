@@ -1,0 +1,93 @@
+name: Automatically promote validated feature batch
+
+on:
+  workflow_run:
+    workflows: ["Full messenger feature-batch validation"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: chatter-auto-promote-feature
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'feature/full-messenger-batch' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create or update the promotion PR and merge the exact validated revision
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branch = context.payload.workflow_run.head_branch;
+            const validatedSha = context.payload.workflow_run.head_sha;
+
+            // Never promote an old successful run after newer commits have landed.
+            const ref = await github.rest.git.getRef({
+              owner, repo, ref: `heads/${branch}`
+            });
+            if (ref.data.object.sha !== validatedSha) {
+              core.notice("A newer feature commit exists; waiting for its validation instead.");
+              return;
+            }
+
+            const mainRef = await github.rest.git.getRef({
+              owner, repo, ref: "heads/main"
+            });
+            if (mainRef.data.object.sha === validatedSha) {
+              core.notice("This exact revision is already on main; no promotion is needed.");
+              return;
+            }
+
+            let prs = await github.rest.pulls.list({
+              owner, repo, state: "open", base: "main", head: `${owner}:${branch}`
+            });
+
+            let pr = prs.data[0];
+            if (!pr) {
+              const created = await github.rest.pulls.create({
+                owner, repo, head: branch, base: "main",
+                title: "Automated promotion: validated Mickey Chatbox feature batch",
+                body: [
+                  "This pull request was created automatically after the feature branch passed the full Android and iPhone/iPad browser validation workflow.",
+                  "",
+                  `Validated source revision: ${validatedSha}`,
+                  `Validation run: ${context.payload.workflow_run.html_url}`,
+                  "",
+                  "The merge is automated only after successful tests, analysis, and both platform builds."
+                ].join("\n")
+              });
+              pr = created.data;
+            }
+
+            // Recheck the PR head immediately before merging.
+            const latestPr = await github.rest.pulls.get({
+              owner, repo, pull_number: pr.number
+            });
+            if (latestPr.data.head.sha !== validatedSha) {
+              core.notice("The PR head no longer matches the validated revision; skipping promotion.");
+              return;
+            }
+
+            const merged = await github.rest.pulls.merge({
+              owner, repo, pull_number: pr.number,
+              merge_method: "squash", sha: validatedSha,
+              commit_title: "Promote validated Mickey Chatbox feature batch",
+              commit_message: `Automated promotion after successful validation run ${context.payload.workflow_run.id}`
+            });
+            if (!merged.data.merged) {
+              core.setFailed("GitHub did not confirm the feature promotion merge.");
+              return;
+            }
+            // Keep the long-lived feature branch based on the new main revision.
+            // This prevents old squashed commits from reappearing in the next promotion PR.
+            await github.rest.git.updateRef({
+              owner, repo, ref: `heads/${branch}`,
+              sha: merged.data.sha, force: true
+            });
+            core.notice(`Promoted ${validatedSha} to main as ${merged.data.sha} and synchronized ${branch}.`);

@@ -1,0 +1,59 @@
+name: Full messenger feature-batch validation
+
+on:
+  push:
+    branches:
+      - audit/complete-reliability-security-repair
+      - feature/unify-web-and-native-app
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-messenger-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+
+      - name: Create Flutter web platform scaffold
+        run: |
+          if [ ! -d web ]; then
+            flutter create --platforms=web --project-name chatter .
+          fi
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run automated tests
+        run: flutter test
+
+      - name: Build iPhone and iPad browser client
+        run: flutter build web --release -t lib/main_web.dart --base-href /Chatter-Android-Build/app/
+
+      - name: Upload browser validation artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: full-messenger-validation
+          path: build/web/
+          if-no-files-found: error
+          retention-days: 14

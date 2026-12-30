@@ -1,0 +1,6 @@
+Manual release pipeline trigger. Source implementation unchanged.
+
+Release rebuild requested after Android Gradle signing environment fix; 2026-12-14T23:15:07.763Z
+
+APK verification fix requested: use apkanalyzer for min/target SDK. Trigger fresh Android rebuild.
+Android minSdk set explicitly to 23 after Flutter scaffold regeneration.
