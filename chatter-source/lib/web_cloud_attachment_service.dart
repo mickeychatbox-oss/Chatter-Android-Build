@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -5,18 +6,35 @@ import 'dart:typed_data';
 import 'package:cryptography/cryptography.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Browser-safe encrypted attachment upload. Storage receives ciphertext only.
+import 'attachment_retry_crypto.dart';
+import 'backend_retry.dart';
+
+/// Shared browser/Android encrypted attachment upload. Both platforms use the
+/// same MCBX2 framing and Supabase uploadBinary transport.
 class WebCloudAttachmentService {
   WebCloudAttachmentService({SupabaseClient? client})
       : _client = client ?? Supabase.instance.client;
 
   final SupabaseClient _client;
-  static const maxBytes = 100 * 1024 * 1024;
+  static const bucket = 'chat-attachments';
+  static const maxBytes = 25 * 1024 * 1024;
   static const _chunkBytes = 64 * 1024;
   static final _aes = AesGcm.with256bits();
 
+  static String createUploadKey() => base64UrlEncode(
+        List<int>.generate(32, (_) => Random.secure().nextInt(256)),
+      );
+
   static String _aad(String attachmentId, int index) =>
       'chatter-cloud-attachment-v2:$attachmentId:$index';
+
+  static bool _sameBytes(List<int> a, List<int> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   Future<Map<String, dynamic>> uploadBytes({
     required Uint8List bytes,
@@ -24,6 +42,7 @@ class WebCloudAttachmentService {
     required String attachmentId,
     required String name,
     required String kind,
+    String? encryptionKey,
   }) async {
     final senderId = _client.auth.currentUser?.id;
     if (senderId == null) throw StateError('Sign in before sending attachments.');
@@ -32,18 +51,29 @@ class WebCloudAttachmentService {
       throw ArgumentError.value(attachmentId, 'attachmentId', 'Invalid attachment identifier.');
     }
     if (bytes.isEmpty || bytes.length > maxBytes) {
-      throw StateError('Attachments must be between 1 byte and 100 MB.');
+      throw StateError('File is too large or empty.');
     }
     if (name.trim().isEmpty || name.length > 180) throw ArgumentError.value(name, 'name');
 
-    final keyBytes = List<int>.generate(32, (_) => Random.secure().nextInt(256));
+    final keyBytes = encryptionKey == null
+        ? List<int>.generate(32, (_) => Random.secure().nextInt(256))
+        : base64Url.decode(base64Url.normalize(encryptionKey));
+    if (keyBytes.length != 32) throw StateError('Attachment upload encryption key is invalid.');
+
     final output = BytesBuilder(copy: false)..add(ascii.encode('MCBX2'));
     var offset = 0;
     var index = 0;
     while (offset < bytes.length) {
       final end = (offset + _chunkBytes).clamp(0, bytes.length);
       final clear = bytes.sublist(offset, end);
-      final nonce = List<int>.generate(12, (_) => Random.secure().nextInt(256));
+      final nonce = encryptionKey == null
+          ? List<int>.generate(12, (_) => Random.secure().nextInt(256))
+          : await AttachmentRetryCrypto.deriveChunkNonce(
+              keyBytes: keyBytes,
+              attachmentId: attachmentId,
+              chunkIndex: index,
+              plaintextChunk: clear,
+            );
       final box = await _aes.encrypt(
         clear,
         secretKey: SecretKey(keyBytes),
@@ -60,11 +90,33 @@ class WebCloudAttachmentService {
     }
 
     final storagePath = '$senderId/$recipientId/$attachmentId.mcbx';
-    await _client.storage.from('chat-attachments').uploadBinary(
-      storagePath,
-      output.takeBytes(),
-      fileOptions: const FileOptions(contentType: 'application/octet-stream', upsert: false),
-    );
+    final encryptedBytes = output.takeBytes();
+    try {
+      await BackendRetry.run(
+        () => _client.storage.from(bucket).uploadBinary(
+          storagePath,
+          encryptedBytes,
+          fileOptions: const FileOptions(
+            contentType: 'application/octet-stream',
+            upsert: false,
+          ),
+        ).timeout(const Duration(minutes: 2)),
+      );
+    } catch (error) {
+      // A timeout can occur after Storage committed the object. Verify exact
+      // ciphertext before treating the upload as successful or retrying.
+      try {
+        final remote = await BackendRetry.run(
+          () => _client.storage.from(bucket).download(storagePath),
+        );
+        if (!_sameBytes(remote, encryptedBytes)) {
+          Error.throwWithStackTrace(error, StackTrace.current);
+        }
+      } catch (_) {
+        Error.throwWithStackTrace(error, StackTrace.current);
+      }
+    }
+
     return {
       'kind': 'attachment',
       'attachment_id': attachmentId,
