@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: mickeychatbox-oss/Chatter
-          ref: ${{ inputs.source_sha || '' }}
+          ref: ${{ inputs.source_sha || 'rebuild/durable-message-transport' }}
           token: ${{ secrets.CHATTER_PRIVATE_REPO_TOKEN }}
           path: source
 
