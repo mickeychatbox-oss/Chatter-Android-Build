@@ -164,6 +164,30 @@ jobs:
           [[ "$EXPECTED_CODE" =~ ^[0-9]+$ ]] || { echo "::error::Invalid Android build number in pubspec.yaml."; exit 1; }
           printf '%s\\n' "$BADGING" | grep -F "versionCode='$EXPECTED_CODE' versionName='$EXPECTED_NAME'"
 
+      - name: Build Android x86_64 emulator smoke-test APK
+        working-directory: source
+        run: flutter build apk --debug --target-platform android-x64 --no-shrink
+
+      - name: Install and launch Chatter on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install -r source/build/app/outputs/flutter-apk/app-debug.apk
+            adb logcat -c
+            adb shell monkey -p app.chatter.mobile.chatter 1
+            sleep 20
+            adb shell pidof app.chatter.mobile.chatter
+            if adb logcat -d -t 5000 | grep -E 'FATAL EXCEPTION|Process: app\\.chatter\\.mobile\\.chatter'; then
+              echo "Chatter crashed during Android emulator startup."
+              exit 1
+            fi
+
       - name: Assemble source manifest and release bundle
         working-directory: source
         run: |
