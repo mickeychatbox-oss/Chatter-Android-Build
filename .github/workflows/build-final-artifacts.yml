@@ -90,12 +90,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION_BASE="$(sed -n 's/^version: \([0-9][0-9.]*\)+[0-9][0-9]*$/\1/p' pubspec.yaml)"
-          CURRENT_BUILD="$(sed -n 's/^version: [0-9][0-9.]*+\([0-9][0-9]*\)$/\1/p' pubspec.yaml)"
+          VERSION_LINE="$(grep -m1 '^version:' pubspec.yaml | awk '{print $2}')"
+          VERSION_BASE="${VERSION_LINE%%+*}"
+          CURRENT_BUILD="${VERSION_LINE##*+}"
           test -n "$VERSION_BASE" && test -n "$CURRENT_BUILD"
           BUILD_NUMBER="$BUILD_SEQUENCE"
           if [ "$BUILD_NUMBER" -le "$CURRENT_BUILD" ]; then BUILD_NUMBER=$((CURRENT_BUILD + 1)); fi
-          sed -i "s/^version:.*/version: ${VERSION_BASE}+${BUILD_NUMBER}/" pubspec.yaml
+          export VERSION_BASE BUILD_NUMBER
+          python3 -c 'from pathlib import Path; import os; p=Path("pubspec.yaml"); lines=p.read_text().splitlines(); i=next(i for i,x in enumerate(lines) if x.startswith("version:")); lines[i]="version: "+os.environ["VERSION_BASE"]+"+"+os.environ["BUILD_NUMBER"]; p.write_text("\n".join(lines)+"\n")'
           {
             echo "VERSION_BASE=$VERSION_BASE"
             echo "BUILD_NUMBER=$BUILD_NUMBER"
