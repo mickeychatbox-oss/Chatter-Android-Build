@@ -170,6 +170,9 @@ jobs:
 
       - name: Install and launch Chatter on an Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted runners may not expose KVM; explicitly allow QEMU TCG.
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 30
           target: google_apis
