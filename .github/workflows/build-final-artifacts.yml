@@ -173,13 +173,15 @@ jobs:
       - name: Install and launch Chatter on an Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          avd-name: chatter-ci
+          avd-name: chatter-ci-api30
           force-avd-creation: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
+          # Use the macOS host renderer; software SwiftShader left this AVD
+          # permanently offline on the hosted Intel runner.
+          emulator-options: -no-window -gpu host -noaudio -no-boot-anim -no-snapshot -wipe-data
           emulator-boot-timeout: 600
           cores: 2
           disable-animations: true
