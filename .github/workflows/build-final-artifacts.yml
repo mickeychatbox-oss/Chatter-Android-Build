@@ -179,10 +179,11 @@ jobs:
           profile: pixel_2
           avd-name: chatter-ci-api30
           force-avd-creation: true
-          ram-size: 4096M
-          heap-size: 512M
-          # Use the emulator's supported software renderer on the hosted Mac.
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data
+          ram-size: 2048M
+          heap-size: 256M
+          # Headless CI does not need GPU acceleration. Disabling the virtual GPU
+          # avoids the GLES/EGL context failures seen during the previous boot.
+          emulator-options: -no-window -gpu off -noaudio -no-boot-anim -no-snapshot -wipe-data
           emulator-boot-timeout: 600
           cores: 2
           disable-animations: true
